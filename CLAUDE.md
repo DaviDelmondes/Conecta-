@@ -1,16 +1,36 @@
 # CLAUDE.md — Conectaê
 
-> Precisou? Conectaê! — Encontre. Compare. Contrate.
+> Precisou? Conectaê!
 
-Marketplace de serviços que conecta clientes (pessoa física ou empresa) a profissionais **convidados/aprovados**. Operação inicial: São Paulo e região metropolitana.
+## O que é
 
-**Lançamento (Fase 1):** somente a categoria **Tecnologia / suporte de TI**, e os profissionais são apenas os fundadores e colegas de suporte de TI (equipe fechada). Não há análise de profissionais externos nesta fase. Mesmo assim, o sistema de convite/aprovação deve existir desde o início (o admin cadastra a equipe por convite), porque a abertura para outros profissionais e categorias virá depois — não remover nem "simplificar" essa estrutura. Categorias devem ser dados no banco, não enums fixos, para novas categorias entrarem sem migration.
+A Conectaê é uma **empresa de serviços de TI com equipe própria**, e esta plataforma é o canal digital dela. Operação inicial: São Paulo e região metropolitana.
 
-**Diretriz mobile:** um app nativo (Expo / React Native em `apps/mobile`) poderá ser criado no futuro consumindo a mesma API. Portanto, **toda regra de negócio, validação e permissão fica na API** — o frontend web nunca é a única barreira para uma regra.
+**NÃO é um marketplace.** O cliente não escolhe profissional, não recebe propostas de vários técnicos, não compara nem negocia com técnicos. Ele pede um serviço **para a Conectaê**, e a Conectaê define preço, agenda e qual técnico da equipe vai atender.
 
-Responda e escreva comentários, commits e documentação em **português do Brasil**. Nomes de código (variáveis, funções, tabelas) em **inglês**; termos de domínio podem ser mapeados no glossário abaixo.
+Não implemente (e remova se existir): propostas de múltiplos profissionais, contrapropostas, listagem/comparação de profissionais, perfil público de técnico para escolha, cadastro de profissionais externos, split de pagamento entre profissionais, comissão de marketplace.
 
----
+Responda e escreva comentários, commits e documentação em **português do Brasil**. Nomes de código em **inglês** (ver glossário).
+
+## Como funciona para o cliente
+
+1. Cria conta (pessoa física ou empresa) — acesso aberto.
+2. Escolhe um serviço do **catálogo** (ex.: formatação, limpeza/manutenção, instalação de rede) **ou** descreve um problema em "Outro problema / preciso de diagnóstico".
+3. Informa modalidade (presencial ou remoto), endereço (se presencial), fotos/descrição e sugestões de data/horário.
+4. **Preço:**
+   - Serviço do catálogo → preço fixo já exibido (pode ter adicionais definidos no catálogo).
+   - Diagnóstico/outro → a Conectaê (admin) envia **um orçamento** para o cliente aprovar ou recusar.
+5. Cliente aprova e paga pela plataforma.
+6. Conectaê confirma o agendamento. O cliente vê "Técnico Conectaê" e, depois de atribuído, o **nome do técnico que vai ao local** (por segurança), mas não escolhe quem.
+7. Acompanha o status, recebe o relatório do atendimento, confirma a conclusão e avalia **a Conectaê** (o atendimento).
+
+## Papéis
+
+- **CLIENT** — cadastro aberto. Pede serviços, aprova orçamento, paga, acompanha, avalia, abre reclamação.
+- **TECHNICIAN** — membro da equipe Conectaê. Criado só pelo admin (convite). Vê apenas os chamados **atribuídos a ele**: dados para atendimento, checklist, registro de execução, relatório final, fotos.
+- **ADMIN** — gestão: catálogo e preços, orçamentos, agenda, atribuição de técnicos, pagamentos, reembolsos, reclamações, usuários, relatórios.
+
+Um usuário da equipe pode ser ADMIN e TECHNICIAN ao mesmo tempo (no início, os próprios fundadores). Toda rota exige guard de papel explícito; padrão é negar.
 
 ## Stack
 
@@ -18,27 +38,26 @@ Responda e escreva comentários, commits e documentação em **português do Bra
 |---|---|
 | Frontend | Next.js (App Router) + React + TypeScript + Tailwind CSS |
 | Backend | NestJS + TypeScript |
-| Banco | PostgreSQL (hospedado no Supabase, via `DATABASE_URL` no `.env`; sem Docker). **Ainda não configurado** |
+| Banco | PostgreSQL (Supabase), via `DATABASE_URL` no `.env` — sem Docker |
 | ORM | Prisma |
-| Arquivos | Armazenamento privado (S3-compatível), acesso só por URL assinada |
-| Pagamentos | Provedor de marketplace com split (**ainda não escolhido** — isolar atrás de interface) |
+| Arquivos | Armazenamento privado, acesso só por URL assinada |
+| Pagamentos | Provedor de pagamento (**ainda não escolhido**) atrás de interface |
 
-Arquitetura: **monólito modular**. Nada de microserviços. Módulos se comunicam por services/interfaces públicas, nunca acessando tabelas de outro módulo diretamente.
+Arquitetura: **monólito modular**.
 
-## Estrutura do repositório
+**Diretriz mobile:** um app nativo (Expo, `apps/mobile`) poderá consumir a mesma API no futuro — provavelmente primeiro para os técnicos. Portanto **toda regra de negócio, validação e permissão fica na API**; o frontend nunca é a única barreira.
+
+## Estrutura
 
 ```
-apps/
-  web/          # Next.js — painéis cliente, profissional e admin
-  api/          # NestJS — API REST
-packages/
-  shared/       # tipos, enums, schemas de validação compartilhados
-prisma/         # schema.prisma e migrations (dentro de apps/api se preferir)
-docs/           # PRD, decisões (ADRs), fluxos
+apps/web      # Next.js — área do cliente (/cliente), do técnico (/tecnico) e admin (/admin)
+apps/api      # NestJS
+packages/shared
+docs/
 ```
 
 Módulos do backend (`apps/api/src/modules/`):
-`auth`, `users`, `invites`, `categories`, `service-requests`, `proposals`, `chat`, `contracts`, `payments`, `reviews`, `complaints`, `admin`, `audit`, `files`.
+`auth`, `users`, `catalog`, `service-orders`, `quotes`, `scheduling`, `payments`, `reports` (relatório de atendimento), `reviews`, `complaints`, `admin`, `audit`, `files`, `notifications`.
 
 ## Comandos
 
@@ -60,89 +79,87 @@ pnpm --filter api test   # um pacote só: api | web | @conectae/shared
 - `packages/shared` é consumido compilado (`dist/`). Os scripts da raiz já o compilam; ao usar `--filter` num clone novo, rode antes `pnpm build:shared`.
 - A api é ESM: imports relativos levam extensão `.js` (`./app.module.js`).
 - **Permissões na api:** rota sem `@Roles(...)` ou `@Public()` é negada. Erros de regra são `DomainError` (`src/common/errors`), convertidos em HTTP pelo filtro global.
-- **Web em modo demonstração (temporário):** as telas ainda não chamam a api. As regras em `apps/web/src/lib/demo/domain.ts` só servem à demonstração; não ampliar. Cada módulo criado na api substitui a parte correspondente.
-- **GitHub Pages:** cada push na `main` publica a web estática (`.github/workflows/pages.yml`). Por isso as telas de detalhe usam `?id=` em vez de rotas dinâmicas (`[id]`), e links internos usam `Link`, `Form` ou `router`. Testar a versão estática só pela saída do GitHub: gerada no Windows, o Next grava arquivos com nomes errados e algumas telas abrem vazias (`pnpm dev` não é afetado).
-- TODO: Prisma e banco ficam para depois; `pnpm prisma ...` ainda não existe. Nunca editar migrations já aplicadas.
+- **Web em modo demonstração (temporário):** as telas ainda não chamam a api. As regras em `apps/web/src/lib/demo/domain.ts` só servem à demonstração; cada módulo criado na api substitui a parte correspondente.
+- **GitHub Pages:** cada push na `main` publica a web estática (`.github/workflows/pages.yml`). Por isso as telas de detalhe usam `?id=` em vez de rotas dinâmicas (`[id]`), e links internos usam `Link`, `Form` ou `router`. Testar a versão estática só pela saída do GitHub: gerada no Windows, o Next grava arquivos com nomes errados e algumas telas abrem vazias.
+- TODO: Prisma e banco ficam para depois; `pnpm --filter api prisma ...` ainda não existe. Nunca editar migrations já aplicadas.
 
 ---
 
-## Papéis e acesso
-
-- **CLIENT** — cadastro aberto. Cria solicitações, recebe propostas, negocia, contrata, paga, avalia, reclama.
-- **PROFESSIONAL** — **sem cadastro público**. Só entra por convite ou aprovação manual do admin. Status: `INVITED → PENDING_REVIEW → APPROVED | REJECTED`, e `SUSPENDED` / `REMOVED`.
-- **ADMIN** — convites, aprovações, documentos, categorias, comissões, pagamentos, reclamações, suspensões, relatórios.
-
-Um usuário pode ser PF ou PJ (`personType: INDIVIDUAL | COMPANY`). Toda rota da API exige guard de papel explícito; padrão é negar.
-
 ## Regras de negócio invioláveis
 
-Qualquer código que toque estes pontos deve ter teste cobrindo a regra.
+1. O cliente **nunca escolhe** técnico e nunca vê lista de técnicos. Atribuição é feita só pelo admin.
+2. Preço exibido/aprovado é gravado como **snapshot imutável** no pedido (itens, valores, escopo).
+3. Qualquer **valor adicional** descoberto no atendimento vira um orçamento complementar que **o cliente precisa aprovar** antes de ser executado ou cobrado. Técnico não altera preço.
+4. Pedido só vai para atendimento depois de pago (ou com regra explícita de pagamento definida pelo admin).
+5. **Endereço completo** só é visível para o admin e para o técnico atribuído àquele pedido.
+6. Técnico só acessa pedidos atribuídos a ele; perde acesso a dados pessoais do cliente após a conclusão (exceto histórico mínimo).
+7. **Avaliação** só existe para pedido concluído, uma por pedido.
+8. Histórico de status, orçamentos e alterações **nunca é apagado** — versionar.
+9. Toda ação administrativa (preço, atribuição, reembolso, cancelamento, suspensão) gera `audit_log`.
+10. Serviços de TI exigem **autorização expressa do cliente** para acesso a equipamento/dados e **aviso de backup** antes de formatação, registrados no pedido. O técnico não copia dados do cliente.
 
-1. Profissional só envia proposta se `status = APPROVED` e atua na categoria da solicitação.
-2. Toda **alteração de preço** após aceite exige aprovação explícita do cliente. Profissional não cobra extra sem autorização.
-3. A contratação grava um **snapshot imutável** do escopo, preço e comissão aceitos.
-4. **Histórico de propostas e alterações nunca é apagado** — versionar, não sobrescrever.
-5. **Endereço completo é privado.** Antes da contratação paga, o profissional só vê bairro/município. Nunca expor endereço em listagens ou respostas públicas.
-6. **Avaliação só existe vinculada a uma contratação concluída**, uma por lado por contratação. Não editável pelo avaliado.
-7. Comissão é configurável pelo admin (por categoria ou global); o percentual vigente é copiado para a contratação no momento do aceite.
-8. Ações administrativas (aprovar, suspender, reembolsar, alterar comissão) geram registro em `audit_log` com autor, data, antes/depois.
-9. Serviços de TI exigem **autorização expressa do cliente** para acesso a equipamentos/dados, registrada na contratação (incluindo aviso de backup antes de formatação).
+## Máquinas de estado
 
-## Dinheiro e pagamentos
-
-- Valores sempre em **centavos (inteiro)**. Nunca `float`. Moeda BRL.
-- A Conectaê **não mantém carteira própria** nem guarda saldo de terceiros. Tudo via provedor com split.
-- Integração atrás de uma interface `PaymentProvider` (adapter). Não acoplar a nenhum provedor específico.
-- Webhooks: validar assinatura, processar de forma **idempotente** (chave de evento única), registrar payload bruto.
-- Preferir liberação do repasse **após confirmação do cliente ou prazo** (custódia do provedor), para permitir reembolso em disputas.
-- Tratar: recusa, duplicidade, estorno, reembolso parcial/total, chargeback, repasse pendente, cancelamento.
-
-## Máquinas de estado (resumo)
-
-- **ServiceRequest:** `DRAFT → OPEN → NEGOTIATING → CONTRACTED` | `CANCELLED` | `EXPIRED`
-- **Proposal:** `SENT → COUNTERED → ACCEPTED | DECLINED | WITHDRAWN | EXPIRED`
-- **Contract:** `AWAITING_PAYMENT → PAID → IN_PROGRESS → AWAITING_CONFIRMATION → COMPLETED` | `CANCELLED` | `DISPUTED`
+**ServiceOrder (pedido/chamado):**
+```
+CATALOG:    REQUESTED → AWAITING_PAYMENT
+DIAGNOSIS:  REQUESTED → QUOTE_SENT → (QUOTE_DECLINED | AWAITING_PAYMENT)
+AWAITING_PAYMENT → PAID → SCHEDULED → IN_PROGRESS → AWAITING_CONFIRMATION → COMPLETED
+Qualquer estado antes de IN_PROGRESS → CANCELLED
+IN_PROGRESS / AWAITING_CONFIRMATION / COMPLETED → DISPUTED (via reclamação)
+PAID / SCHEDULED → DISPUTED (só por contestação no cartão)
+DISPUTED → IN_PROGRESS (refazer) | COMPLETED (com ou sem reembolso parcial) | CANCELLED (reembolso total)
+```
+- `QUOTE_DECLINED` e `CANCELLED` encerram o pedido.
+- **Quote:** `DRAFT → SENT → APPROVED | DECLINED | EXPIRED` (complementares seguem o mesmo fluxo)
 - **Payment:** `PENDING → APPROVED | DECLINED` → `REFUNDED | PARTIALLY_REFUNDED | CHARGEBACK`
 - **Complaint:** `OPEN → UNDER_REVIEW → RESOLVED | REJECTED`
 
-Transições só por métodos de domínio que validam o estado atual. Nunca `update({ status })` solto.
+Transições só por métodos de domínio que validam o estado atual.
+
+## Dinheiro
+
+- Valores em **centavos (Int)**. Nunca `float`.
+- O cliente paga **a Conectaê**. Não há split nem repasse automático para técnicos (pagamento da equipe é interno da empresa, fora do sistema no MVP).
+- Provedor atrás de `PaymentProvider`. Webhooks com assinatura validada e processamento idempotente.
+- Ledger financeiro somente-inserção para conciliação.
 
 ## Segurança e LGPD
 
-- Senhas com hash forte (argon2 ou bcrypt). Nada de dados sensíveis em logs.
-- Documentos de profissionais em bucket privado; download só via URL assinada de curta duração e apenas para admin/dono.
-- Validação de entrada em toda borda (DTOs com class-validator no Nest; zod no web).
-- Dados pessoais: coletar só o necessário; prever exportação e exclusão/anonimização.
-- Rate limiting em login, cadastro e envio de mensagens.
+- Hash de senha forte; nada sensível em logs.
+- Fotos/arquivos em bucket privado, URL assinada curta.
+- Validação em toda borda (class-validator na API, zod no web).
+- Coletar o mínimo; prever exportação e anonimização.
+- Rate limiting em login, cadastro e criação de pedidos.
 
-## Convenções de código
+## Convenções
 
-- TypeScript estrito (`strict: true`). Sem `any` sem justificativa em comentário.
-- Backend: controller fino → service com regra → Prisma. Regras de negócio no service/domínio, nunca no controller.
-- Erros de domínio como exceções tipadas mapeadas para HTTP no filtro global.
-- Testes: unitários para regras e transições de estado; e2e para fluxos críticos (contratação, pagamento, reembolso).
-- Commits no padrão Conventional Commits, em português: `feat(proposals): permite contraproposta`.
-- Não adicionar dependências novas sem explicar o motivo.
+- TypeScript `strict`. Controller fino → service com regra → Prisma.
+- Testes unitários para regras e transições; e2e para pedido → pagamento → atendimento → conclusão.
+- Conventional Commits em português.
+- Não adicionar dependências sem explicar.
 
 ## Decisões pendentes — não invente
 
-Se a tarefa depender de algo abaixo, **pergunte** ou deixe configurável com TODO:
-percentual da comissão · provedor de pagamento · subcategorias de TI do lançamento · política de cancelamento e reembolso (prazos, multas) · regras de expiração de solicitações/propostas.
+Pergunte ou deixe configurável com TODO: itens e preços do catálogo · provedor de pagamento · política de cancelamento/reembolso · área de atendimento presencial (cidades/bairros, taxa de deslocamento) · horários de atendimento · garantia do serviço (prazo).
 
 ## Glossário
 
-| Domínio (PT) | Código (EN) |
+| Domínio | Código |
 |---|---|
-| Solicitação | ServiceRequest |
-| Proposta / Contraproposta | Proposal / counter |
-| Contratação | Contract |
-| Repasse | Payout |
+| Pedido / chamado | ServiceOrder |
+| Catálogo de serviços | CatalogItem |
+| Orçamento | Quote |
+| Agendamento | Schedule |
+| Técnico | Technician |
+| Relatório de atendimento | ServiceReport |
 | Reclamação | Complaint |
-| Convite | Invite |
 | Avaliação | Review |
 
 ## Escopo do MVP
 
-Contas (cliente aberto, profissional por convite, aprovação manual, PF/PJ, permissões) · Marketplace (categorias, solicitações, anexos, localização, presencial/remoto, propostas, contraproposta, chat) · Contratação e pagamento (aceite com escopo, registro, integração, split, histórico, cancelamento/reembolso) · Operação (status, avaliações, reclamações, painel admin, convites, auditoria).
+Cliente: cadastro/login, catálogo, pedir serviço (catálogo ou diagnóstico), aprovar orçamento, pagar, acompanhar status, ver relatório, confirmar, avaliar, reclamar.
+Técnico: meus atendimentos, detalhes, iniciar/concluir, checklist, fotos, relatório.
+Admin: catálogo e preços, fila de pedidos, enviar orçamento, agendar e atribuir técnico, pagamentos e reembolsos, reclamações, usuários, auditoria.
 
-Fora do MVP: cadastro público de profissionais, categorias além de TI, app nativo, expansão para outras cidades.
+Fora do MVP: app nativo, profissionais externos, outras categorias além de TI, outras cidades, planos/contratos recorrentes para empresas (forte candidato para a fase seguinte).

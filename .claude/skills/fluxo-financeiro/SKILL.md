@@ -1,39 +1,38 @@
 ---
 name: fluxo-financeiro
-description: Use ao trabalhar no módulo payments da Conectaê — integração com provedor, split, webhooks, estornos, reembolsos, chargebacks, repasses e conciliação.
+description: Use ao trabalhar no módulo payments da Conectaê — cobrança do cliente, webhooks, estornos, reembolsos, chargebacks e conciliação.
 ---
 
 # Fluxo financeiro
 
 ## Princípios
-- Dinheiro em **centavos (Int)**. Cálculo de comissão com arredondamento definido e testado (ex.: comissão arredondada para baixo, profissional recebe o resto — a soma sempre fecha com o total).
-- A Conectaê **não guarda saldo**. Todo dinheiro passa pelo provedor via split.
-- O provedor ainda não foi escolhido: todo acesso passa pela interface `PaymentProvider` em `modules/payments/providers/`. Implemente um `FakePaymentProvider` para dev e testes.
+- O cliente paga **a Conectaê**. Não existe split nem repasse para técnicos no sistema.
+- Dinheiro em **centavos (Int)**.
+- O valor cobrado vem sempre do snapshot do pedido + orçamentos complementares **aprovados**. Nunca do frontend.
+- Provedor ainda não escolhido: todo acesso via `PaymentProvider` em `modules/payments/providers/`, com um `FakePaymentProvider` para dev e testes.
 
 ## Interface mínima
 ```ts
 interface PaymentProvider {
-  createCharge(input: { contractId: string; amountCents: number; split: SplitRule[]; idempotencyKey: string }): Promise<ChargeResult>;
+  createCharge(input: { orderId: string; amountCents: number; method: 'PIX' | 'CARD'; idempotencyKey: string }): Promise<ChargeResult>;
   refund(input: { chargeId: string; amountCents?: number; idempotencyKey: string }): Promise<RefundResult>;
-  releasePayout?(input: { chargeId: string }): Promise<void>; // se o provedor suportar custódia
   parseWebhook(rawBody: Buffer, headers: Record<string, string>): WebhookEvent; // valida assinatura
 }
 ```
 
 ## Webhooks
-1. Validar assinatura antes de qualquer coisa; rejeitar se inválida.
-2. Gravar o evento bruto em `payment_events` com `providerEventId` **único** — se já existe, retornar 200 e não reprocessar.
-3. Aplicar a transição de estado do `Payment` e do `Contract` numa transação.
-4. Responder rápido; trabalho pesado em fila se necessário.
+1. Validar assinatura; rejeitar se inválida.
+2. Gravar evento bruto em `payment_events` com `providerEventId` único; se já existe, responder 200 sem reprocessar.
+3. Atualizar `Payment` e `ServiceOrder` numa transação.
 
 ## Casos obrigatórios (cada um com teste)
-- Pagamento aprovado → contrato `PAID`.
-- Recusado → contrato continua `AWAITING_PAYMENT`, cliente pode tentar de novo.
-- Duplicado (mesmo contrato pago duas vezes) → idempotência impede; se ocorrer, estorno automático do segundo.
-- Cancelamento antes da execução → reembolso conforme política (política **pendente**: deixar configurável).
-- Reembolso parcial/total após disputa.
-- Chargeback → contrato `DISPUTED`, registro para admin, evidências anexadas.
-- Repasse pendente / liberado.
+- Aprovado → pedido `PAID`.
+- Recusado → pedido continua `AWAITING_PAYMENT`.
+- Pagamento duplicado → idempotência impede; se ocorrer, estorno do segundo.
+- Orçamento complementar aprovado → nova cobrança vinculada ao mesmo pedido.
+- Cancelamento antes do atendimento → reembolso conforme política (**pendente**: configurável).
+- Reembolso parcial/total após reclamação.
+- Chargeback → pedido `DISPUTED`, alerta para admin.
 
 ## Conciliação
-Manter `financial_ledger` (somente inserção) com cada movimento: cobrança, taxa do provedor, comissão, repasse, estorno. Nunca atualizar ou apagar lançamentos — corrigir com lançamento inverso.
+`financial_ledger` somente-inserção: cobrança, taxa do provedor, estorno, reembolso. Correções com lançamento inverso, nunca update/delete.

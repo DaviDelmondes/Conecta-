@@ -17,8 +17,8 @@ description: Use ao criar ou estender um módulo do backend NestJS da Conectaê 
 3. Controller:
    - Só recebe, valida (DTO) e delega. Sem regra de negócio.
    - Toda rota com `@Roles(...)` explícito. Sem rota pública por acidente.
-   - Verificar **propriedade do recurso** (o cliente só vê as próprias solicitações etc.) no service.
-4. DTOs com `class-validator`; nunca aceitar `status`, `price` final, `commission` ou `userId` vindos do corpo quando o servidor deve decidir.
+   - Verificar **propriedade do recurso** (o cliente só vê os próprios pedidos; o técnico, só os atribuídos a ele) no service.
+4. DTOs com `class-validator`; nunca aceitar `status`, `price`, `technicianId` (fora da rota de atribuição do admin) ou `userId` vindos do corpo quando o servidor deve decidir.
 5. Service:
    - Mudanças de status só via métodos que validam a transição (ver máquinas de estado no CLAUDE.md).
    - Operações que mexem em mais de uma tabela dentro de `prisma.$transaction`.
