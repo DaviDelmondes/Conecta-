@@ -2,7 +2,11 @@
 
 > Precisou? Conectaê! — Encontre. Compare. Contrate.
 
-Marketplace de serviços que conecta clientes (pessoa física ou empresa) a profissionais **convidados/aprovados**. Operação inicial: São Paulo e região metropolitana. Foco de lançamento: **tecnologia e suporte de TI**.
+Marketplace de serviços que conecta clientes (pessoa física ou empresa) a profissionais **convidados/aprovados**. Operação inicial: São Paulo e região metropolitana.
+
+**Lançamento (Fase 1):** somente a categoria **Tecnologia / suporte de TI**, e os profissionais são apenas os fundadores e colegas de suporte de TI (equipe fechada). Não há análise de profissionais externos nesta fase. Mesmo assim, o sistema de convite/aprovação deve existir desde o início (o admin cadastra a equipe por convite), porque a abertura para outros profissionais e categorias virá depois — não remover nem "simplificar" essa estrutura. Categorias devem ser dados no banco, não enums fixos, para novas categorias entrarem sem migration.
+
+**Diretriz mobile:** um app nativo (Expo / React Native em `apps/mobile`) poderá ser criado no futuro consumindo a mesma API. Portanto, **toda regra de negócio, validação e permissão fica na API** — o frontend web nunca é a única barreira para uma regra.
 
 Responda e escreva comentários, commits e documentação em **português do Brasil**. Nomes de código (variáveis, funções, tabelas) em **inglês**; termos de domínio podem ser mapeados no glossário abaixo.
 
@@ -14,7 +18,7 @@ Responda e escreva comentários, commits e documentação em **português do Bra
 |---|---|
 | Frontend | Next.js (App Router) + React + TypeScript + Tailwind CSS |
 | Backend | NestJS + TypeScript |
-| Banco | PostgreSQL |
+| Banco | PostgreSQL (hospedado no Supabase, via `DATABASE_URL` no `.env`; sem Docker). **Ainda não configurado** |
 | ORM | Prisma |
 | Arquivos | Armazenamento privado (S3-compatível), acesso só por URL assinada |
 | Pagamentos | Provedor de marketplace com split (**ainda não escolhido** — isolar atrás de interface) |
@@ -50,16 +54,15 @@ pnpm typecheck
 pnpm format              # aplica o Prettier (format:check só confere)
 
 pnpm --filter api test   # um pacote só: api | web | @conectae/shared
-pnpm --filter api test:watch
 ```
 
-- Variáveis da api: copiar `apps/api/.env.example` para `apps/api/.env` (opcional; a porta padrão é 3001).
-- `packages/shared` é consumido compilado (`dist/`). Os scripts da raiz já o compilam antes; ao usar `--filter` num clone novo, rode antes `pnpm build:shared`.
-- **Web em modo demonstração:** as telas ainda não chamam a API. Os dados são fictícios (`apps/web/src/lib/demo/seed.ts`), ficam no navegador e toda ação passa por `lib/demo/domain.ts`, que aplica as regras de negócio com testes. Ao criar a API, trocar `lib/demo/store.ts` por chamadas reais; a validação que vale é sempre a do servidor.
-- **GitHub Pages:** cada push na `main` publica a web estática (`.github/workflows/pages.yml`). Por isso as telas de detalhe usam `?id=` em vez de rotas dinâmicas (`[id]`), e links internos usam `Link`, `Form` ou `router`, que respeitam a subpasta do site.
-- Estados, transições e cálculo de comissão são compartilhados em `packages/shared`.
+- Variáveis da api: copiar `apps/api/.env.example` para `apps/api/.env` (opcional por enquanto).
+- `packages/shared` é consumido compilado (`dist/`). Os scripts da raiz já o compilam; ao usar `--filter` num clone novo, rode antes `pnpm build:shared`.
 - A api é ESM: imports relativos levam extensão `.js` (`./app.module.js`).
-- TODO: Prisma e PostgreSQL ainda não configurados (última etapa da base). Os comandos `pnpm prisma ...` só existirão depois disso; nunca editar migrations já aplicadas.
+- **Permissões na api:** rota sem `@Roles(...)` ou `@Public()` é negada. Erros de regra são `DomainError` (`src/common/errors`), convertidos em HTTP pelo filtro global.
+- **Web em modo demonstração (temporário):** as telas ainda não chamam a api. As regras em `apps/web/src/lib/demo/domain.ts` só servem à demonstração; não ampliar. Cada módulo criado na api substitui a parte correspondente.
+- **GitHub Pages:** cada push na `main` publica a web estática (`.github/workflows/pages.yml`). Por isso as telas de detalhe usam `?id=` em vez de rotas dinâmicas (`[id]`), e links internos usam `Link`, `Form` ou `router`. Testar a versão estática só pela saída do GitHub: gerada no Windows, o Next grava arquivos com nomes errados e algumas telas abrem vazias (`pnpm dev` não é afetado).
+- TODO: Prisma e banco ficam para depois; `pnpm prisma ...` ainda não existe. Nunca editar migrations já aplicadas.
 
 ---
 
@@ -124,7 +127,7 @@ Transições só por métodos de domínio que validam o estado atual. Nunca `upd
 ## Decisões pendentes — não invente
 
 Se a tarefa depender de algo abaixo, **pergunte** ou deixe configurável com TODO:
-percentual da comissão · provedor de pagamento · categorias exatas do lançamento · política de cancelamento e reembolso (prazos, multas) · regras de expiração de solicitações/propostas.
+percentual da comissão · provedor de pagamento · subcategorias de TI do lançamento · política de cancelamento e reembolso (prazos, multas) · regras de expiração de solicitações/propostas.
 
 ## Glossário
 
@@ -142,4 +145,4 @@ percentual da comissão · provedor de pagamento · categorias exatas do lançam
 
 Contas (cliente aberto, profissional por convite, aprovação manual, PF/PJ, permissões) · Marketplace (categorias, solicitações, anexos, localização, presencial/remoto, propostas, contraproposta, chat) · Contratação e pagamento (aceite com escopo, registro, integração, split, histórico, cancelamento/reembolso) · Operação (status, avaliações, reclamações, painel admin, convites, auditoria).
 
-Fora do MVP: cadastro público de profissionais, app nativo, expansão para outras cidades.
+Fora do MVP: cadastro público de profissionais, categorias além de TI, app nativo, expansão para outras cidades.
