@@ -61,8 +61,8 @@ export default function CategoriesPage() {
       <PageHeader title="Categorias e comissões" />
       <div className="space-y-8">
         <Notice>
-          As categorias e a comissão de 10% são exemplos. Os valores do lançamento ainda precisam
-          ser definidos.
+          Na Fase 1, só a categoria de TI fica aberta aos clientes. A comissão de 10% é um exemplo:
+          o percentual real ainda precisa ser definido.
         </Notice>
         <Section title="Comissão global">
           <p className="mb-4 text-muted">

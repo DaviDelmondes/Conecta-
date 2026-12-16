@@ -29,6 +29,7 @@ function NewRequestForm() {
   const router = useRouter();
   const params = useSearchParams();
   const { state } = usePanel();
+  const categories = state.categories.filter((item) => item.active);
   const [onsite, setOnsite] = useState(true);
   const { errors, formProps } = useForm(
     schema,
@@ -54,23 +55,20 @@ function NewRequestForm() {
         placeholder="Ex.: notebook muito lento"
         error={errors.title}
       />
-      <Select
-        label="Categoria"
-        name="categoryId"
-        defaultValue={params.get('categoria') ?? ''}
-        error={errors.categoryId}
-      >
-        <option value="" disabled>
-          Escolha uma categoria
-        </option>
-        {state.categories
-          .filter((item) => item.active)
-          .map((category) => (
+      {categories.length === 1 ? (
+        <input type="hidden" name="categoryId" value={categories[0]?.id} />
+      ) : (
+        <Select label="Categoria" name="categoryId" defaultValue="" error={errors.categoryId}>
+          <option value="" disabled>
+            Escolha uma categoria
+          </option>
+          {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
             </option>
           ))}
-      </Select>
+        </Select>
+      )}
       <Textarea
         label="O que está acontecendo"
         name="description"

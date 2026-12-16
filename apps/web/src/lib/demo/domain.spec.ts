@@ -16,6 +16,15 @@ const joana = as('pro-joana');
 const diego = as('pro-diego');
 const admin = as('adm-1');
 const terms = { priceCents: 10_000, leadTimeDays: 2, scope: 'Visita e ajuste' };
+/** Segunda categoria, para provar que a regra vale quando outras áreas forem abertas. */
+const otherCategory: DemoState = {
+  ...seed,
+  categories: [
+    ...seed.categories,
+    { id: 'cat-outra', name: 'Outra', description: '', active: true, commissionBps: null },
+  ],
+  requests: seed.requests.map((r) => (r.id === 'sol-wifi' ? { ...r, categoryId: 'cat-outra' } : r)),
+};
 const accept = {
   proposalId: 'prop-joana',
   contractId: 'novo',
@@ -36,7 +45,7 @@ describe('propostas', () => {
   it('só profissional aprovado e da categoria envia proposta', () => {
     const input = { ...terms, id: 'p', requestId: 'sol-wifi' };
     expect(() => domain.sendProposal(seed, as('pro-camila'), input)).toThrow('aprovados');
-    expect(() => domain.sendProposal(seed, rafael, input)).toThrow('categoria');
+    expect(() => domain.sendProposal(otherCategory, rafael, input)).toThrow('categoria');
     expect(() => domain.sendProposal(suspend('pro-diego'), diego, input)).toThrow('aprovados');
     const sent = domain.sendProposal(seed, diego, input);
     expect(sent.requests.find((r) => r.id === 'sol-wifi')?.status).toBe('NEGOTIATING');
@@ -162,8 +171,8 @@ describe('administração', () => {
       after: 'Suspenso (Teste)',
     });
     const results = [
-      domain.setCommission(seed, admin, 'cat-redes', 500),
-      domain.toggleCategory(seed, admin, 'cat-redes'),
+      domain.setCommission(seed, admin, 'cat-ti', 500),
+      domain.toggleCategory(seed, admin, 'cat-ti'),
       domain.addCategory(seed, admin, { name: 'Nova', description: '' }),
       domain.inviteProfessional(seed, admin, { name: 'X', email: 'x@exemplo.com' }),
       domain.startComplaintReview(seed, admin, 'rec-caixa'),
@@ -176,7 +185,7 @@ describe('administração', () => {
     for (const ctx of [ana, rafael]) {
       const attempts = [
         () => domain.setCommission(seed, ctx, null, 0),
-        () => domain.toggleCategory(seed, ctx, 'cat-redes'),
+        () => domain.toggleCategory(seed, ctx, 'cat-ti'),
         () => domain.addCategory(seed, ctx, { name: 'Nova', description: '' }),
         () => domain.inviteProfessional(seed, ctx, { name: 'X', email: 'x@exemplo.com' }),
         () => domain.startComplaintReview(seed, ctx, 'rec-caixa'),

@@ -2,7 +2,6 @@ import Form from 'next/form';
 import Link from 'next/link';
 import { DemoNote, Logo } from '@/components/brand';
 import { ButtonLink } from '@/components/ui';
-import { seed } from '@/lib/demo/seed';
 
 const steps = [
   {
@@ -17,6 +16,14 @@ const steps = [
     title: 'Contrate e acompanhe',
     text: 'O valor e o escopo ficam registrados. O profissional recebe depois que você confirma.',
   },
+];
+
+/** Exemplos de pedidos, não categorias: cada um só preenche o título do formulário. */
+const problems = [
+  { title: 'Meu computador está lento', text: 'Demora para ligar, trava ou esquenta' },
+  { title: 'O Wi-Fi não chega em todo lugar', text: 'Sinal fraco ou quedas em casa ou na loja' },
+  { title: 'Preciso formatar meu computador', text: 'Com cópia dos arquivos antes de começar' },
+  { title: 'Quero um backup automático', text: 'Para não depender de um único aparelho' },
 ];
 
 const example = [
@@ -46,7 +53,6 @@ const guarantees = [
 ];
 
 export default function HomePage() {
-  const categories = seed.categories.filter((item) => item.active);
   return (
     <>
       <DemoNote />
@@ -71,8 +77,8 @@ export default function HomePage() {
                 Suporte de&nbsp;TI com preço combinado antes
               </h1>
               <p className="mt-5 max-w-lg text-lg text-white/90">
-                Descreva o problema e receba propostas de profissionais aprovados pela Conectaê, em
-                São Paulo e região.
+                Descreva o problema e receba propostas de profissionais da equipe Conectaê, em São
+                Paulo e região.
               </p>
               <Form
                 action="/cliente/solicitacoes/nova"
@@ -121,16 +127,19 @@ export default function HomePage() {
         <section className="mx-auto max-w-6xl px-5 py-20">
           <h2 className="text-3xl font-bold tracking-tight">Com o que podemos ajudar</h2>
           <ul className="mt-8 grid gap-x-10 sm:grid-cols-2">
-            {categories.map((category) => (
-              <li key={category.id} className="border-t border-line">
+            {problems.map((problem) => (
+              <li key={problem.title} className="border-t border-line">
                 <Link
-                  href={`/cliente/solicitacoes/nova?categoria=${category.id}`}
+                  href={{
+                    pathname: '/cliente/solicitacoes/nova',
+                    query: { titulo: problem.title },
+                  }}
                   className="group block py-5"
                 >
                   <span className="text-xl font-semibold group-hover:text-brand group-hover:underline">
-                    {category.name}
+                    {problem.title}
                   </span>
-                  <span className="mt-1 block text-muted">{category.description}</span>
+                  <span className="mt-1 block text-muted">{problem.text}</span>
                 </Link>
               </li>
             ))}
@@ -173,8 +182,8 @@ export default function HomePage() {
           <div className="rounded-2xl bg-ink px-6 py-10 text-white sm:px-10">
             <h2 className="text-2xl font-bold">É profissional de TI?</h2>
             <p className="mt-2 max-w-xl text-white/85">
-              A entrada é só por convite, e cada cadastro passa por análise. Se você recebeu um
-              convite, abra o link que enviamos para completar o seu perfil.
+              Por enquanto, os atendimentos são feitos por uma equipe fechada, que entra por
+              convite. Se você recebeu o seu, abra o link para completar o perfil.
             </p>
           </div>
         </section>

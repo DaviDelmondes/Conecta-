@@ -30,11 +30,12 @@ export default function InvitePage() {
   const router = useRouter();
   const { ready, state } = useDemo();
   const invite = state.invites.find((item) => item.token === token && item.status === 'SENT');
+  const categories = state.categories.filter((item) => item.active);
   const { errors, formProps } = useForm(
     schema,
     (profile) => {
       if (!invite) return;
-      if (run((s) => acceptInvite(s, token, profile), 'Cadastro enviado para análise')) {
+      if (run((s) => acceptInvite(s, token, profile), 'Cadastro enviado')) {
         signInAs(invite.userId);
         router.push('/profissional');
       }
@@ -55,7 +56,7 @@ export default function InvitePage() {
     <>
       <PageHeader
         title={`Boas-vindas, ${invite.name}`}
-        description="Complete seu cadastro. Nossa equipe analisa os documentos antes de liberar o acesso às oportunidades."
+        description="Complete seu cadastro. A administração confirma os dados antes de liberar as oportunidades."
       />
       <form {...formProps} className="space-y-5">
         <Input
@@ -66,15 +67,17 @@ export default function InvitePage() {
         />
         <Textarea label="Como você trabalha" name="bio" error={errors.bio} />
         <Input label="Cidade" name="city" autoComplete="address-level2" error={errors.city} />
-        <FieldGroup legend="Categorias em que atua" error={errors.categoryIds}>
-          {state.categories
-            .filter((item) => item.active)
-            .map((category) => (
+        {categories.length === 1 ? (
+          <input type="hidden" name="categoryIds" value={categories[0]?.id} />
+        ) : (
+          <FieldGroup legend="Categorias em que atua" error={errors.categoryIds}>
+            {categories.map((category) => (
               <Choice key={category.id} name="categoryIds" value={category.id}>
                 {category.name}
               </Choice>
             ))}
-        </FieldGroup>
+          </FieldGroup>
+        )}
         <Input
           label="Documentos"
           name="documents"
@@ -85,7 +88,7 @@ export default function InvitePage() {
           hint="Só a equipe Conectaê e você terão acesso. Nesta demonstração, apenas o nome do arquivo é registrado."
         />
         <Button type="submit" className="w-full">
-          Enviar para análise
+          Enviar cadastro
         </Button>
       </form>
     </>
