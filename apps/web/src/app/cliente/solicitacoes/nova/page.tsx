@@ -40,7 +40,7 @@ function NewRequestForm() {
           createRequest(s, ctx, { ...data, id, address: { street, district, city }, publish }),
         publish ? 'Solicitação publicada' : 'Rascunho salvo',
       );
-      if (done) router.push(`/cliente/solicitacoes/${id}`);
+      if (done) router.push(`/cliente/solicitacoes/detalhe?id=${id}`);
     },
     ['attachments'],
   );

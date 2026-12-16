@@ -39,7 +39,7 @@ export default function AdminHome() {
               {complaints.map((item) => (
                 <ListRow
                   key={item.id}
-                  href={`/admin/reclamacoes/${item.id}`}
+                  href={`/admin/reclamacoes/detalhe?id=${item.id}`}
                   title={`Reclamação: ${item.reason}`}
                   meta={`${userName(state, item.authorId)}, ${formatDate(item.createdAt)}`}
                   aside={<Badge label={complaintLabels[item.status]} />}
@@ -48,7 +48,7 @@ export default function AdminHome() {
               {pending.map((item) => (
                 <ListRow
                   key={item.userId}
-                  href={`/admin/profissionais/${item.userId}`}
+                  href={`/admin/profissionais/detalhe?id=${item.userId}`}
                   title={`Cadastro: ${userName(state, item.userId)}`}
                   meta={item.headline}
                   aside={<Badge label={professionalLabels[item.status]} />}

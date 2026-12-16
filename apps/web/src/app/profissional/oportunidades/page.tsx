@@ -43,7 +43,7 @@ export default function OpportunitiesPage() {
           {visible.map((item) => (
             <ListRow
               key={item.id}
-              href={`/profissional/oportunidades/${item.id}`}
+              href={`/profissional/oportunidades/detalhe?id=${item.id}`}
               title={item.title}
               meta={`${item.mode === 'REMOTE' ? 'Remoto' : item.area}, publicado em ${formatDate(item.createdAt)}`}
               aside={

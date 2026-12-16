@@ -45,7 +45,7 @@ export default function InvitesPage() {
             <tr key={invite.id}>
               <td>
                 <Link
-                  href={`/admin/profissionais/${invite.userId}`}
+                  href={`/admin/profissionais/detalhe?id=${invite.userId}`}
                   className="font-semibold text-brand underline"
                 >
                   {invite.name}
@@ -59,7 +59,7 @@ export default function InvitesPage() {
               <td className="whitespace-nowrap">
                 {invite.status === 'SENT' ? (
                   <Link
-                    href={`/convite/${invite.token}`}
+                    href={`/convite?token=${invite.token}`}
                     target="_blank"
                     className="font-medium text-brand underline"
                   >

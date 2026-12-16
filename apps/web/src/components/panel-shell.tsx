@@ -3,7 +3,7 @@
 import type { Role } from '@conectae/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { DemoNote, Logo } from '@/components/brand';
 import { Badge, Button, ButtonLink, Notice } from '@/components/ui';
 import { resetDemo, signInAs, signOut, useDemo } from '@/lib/demo/store';
@@ -37,7 +37,8 @@ const navigation: Record<Role, [string, string][]> = {
 
 export function PanelShell({ role, children }: { role: Role; children: ReactNode }) {
   const { ready, user, state } = useDemo();
-  const pathname = usePathname();
+  // Na versão estática os endereços terminam com barra.
+  const pathname = usePathname().replace(/(.)\/$/, '$1');
   const router = useRouter();
 
   if (!ready) return <p className="p-8 text-muted">Carregando…</p>;
@@ -129,7 +130,7 @@ export function PanelShell({ role, children }: { role: Role; children: ReactNode
               </Notice>
             </div>
           )}
-          {children}
+          <Suspense>{children}</Suspense>
         </main>
       </div>
     </>

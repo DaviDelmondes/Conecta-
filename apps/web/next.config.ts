@@ -1,6 +1,14 @@
 import type { NextConfig } from 'next';
 
+// Definido só no workflow do GitHub Pages (ex.: "/Conecta-"): gera o site estático em `out/`.
+const pagesBasePath = process.env.PAGES_BASE_PATH;
+
 const nextConfig: NextConfig = {
+  ...(pagesBasePath !== undefined && {
+    output: 'export',
+    basePath: pagesBasePath,
+    trailingSlash: true,
+  }),
   // As instruções para agentes ficam no CLAUDE.md da raiz.
   agentRules: false,
   experimental: { agentUpgrade: false },

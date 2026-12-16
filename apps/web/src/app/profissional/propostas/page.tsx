@@ -27,7 +27,7 @@ export default function ProposalsPage() {
             return (
               <ListRow
                 key={proposal.id}
-                href={`/profissional/propostas/${proposal.id}`}
+                href={`/profissional/propostas/detalhe?id=${proposal.id}`}
                 title={viewRequestAsProfessional(state, user.id, proposal.requestId)?.title ?? ''}
                 meta={isProposalActive(proposal) ? turn : 'Negociação encerrada'}
                 aside={

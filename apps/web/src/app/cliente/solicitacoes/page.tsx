@@ -22,7 +22,7 @@ export default function RequestsPage() {
             return (
               <ListRow
                 key={request.id}
-                href={`/cliente/solicitacoes/${request.id}`}
+                href={`/cliente/solicitacoes/detalhe?id=${request.id}`}
                 title={request.title}
                 meta={`Criada em ${formatDate(request.createdAt)}, ${count === 1 ? '1 proposta' : `${count} propostas`}`}
                 aside={<Badge label={requestLabels[request.status]} />}

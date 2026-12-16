@@ -1,7 +1,8 @@
 'use client';
 
 import { formatRate } from '@conectae/shared';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import { useQuery } from '@/lib/use-query';
 import { TermsForm } from '@/components/negotiation';
 import { ButtonLink, Empty, Facts, PageHeader, Section } from '@/components/ui';
 import { commissionFor, sendProposal, viewRequestAsProfessional } from '@/lib/demo/domain';
@@ -9,7 +10,7 @@ import { newId, run, usePanel } from '@/lib/demo/store';
 import { formatDate } from '@/lib/labels';
 
 export default function OpportunityPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   const router = useRouter();
   const { state, user } = usePanel();
   const request = viewRequestAsProfessional(state, user.id, id);
@@ -44,7 +45,7 @@ export default function OpportunityPage() {
         </Section>
         <Section title="Sua proposta">
           {sent ? (
-            <ButtonLink href={`/profissional/propostas/${sent.id}`}>
+            <ButtonLink href={`/profissional/propostas/detalhe?id=${sent.id}`}>
               Ver proposta enviada
             </ButtonLink>
           ) : (
@@ -62,7 +63,7 @@ export default function OpportunityPage() {
                     (s, ctx) => sendProposal(s, ctx, { ...terms, id: proposalId, requestId: id }),
                     'Proposta enviada',
                   );
-                  if (done) router.push(`/profissional/propostas/${proposalId}`);
+                  if (done) router.push(`/profissional/propostas/detalhe?id=${proposalId}`);
                   return false;
                 }}
               />

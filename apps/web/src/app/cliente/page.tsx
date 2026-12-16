@@ -14,7 +14,7 @@ export default function ClientHome() {
 
   const todo: { href: string; title: string; meta: string }[] = [];
   for (const contract of contracts) {
-    const href = `/cliente/contratacoes/${contract.id}`;
+    const href = `/cliente/contratacoes/detalhe?id=${contract.id}`;
     const meta = titleOf(contract.requestId) ?? '';
     const extra = contract.priceChanges.find((item) => item.status === 'PENDING');
     if (contract.status === 'AWAITING_PAYMENT') {
@@ -33,7 +33,7 @@ export default function ClientHome() {
     if (title && isProposalActive(proposal) && latestVersion(proposal).author === 'PROFESSIONAL') {
       const value = formatCents(latestVersion(proposal).priceCents);
       todo.push({
-        href: `/cliente/propostas/${proposal.id}`,
+        href: `/cliente/propostas/detalhe?id=${proposal.id}`,
         title: `Avaliar proposta de ${userName(state, proposal.professionalId)}, ${value}`,
         meta: title,
       });
@@ -72,7 +72,7 @@ export default function ClientHome() {
               {openContracts.map((contract) => (
                 <ListRow
                   key={contract.id}
-                  href={`/cliente/contratacoes/${contract.id}`}
+                  href={`/cliente/contratacoes/detalhe?id=${contract.id}`}
                   title={titleOf(contract.requestId) ?? ''}
                   meta={`Com ${userName(state, contract.professionalId)}`}
                   aside={<Badge label={contractLabels[contract.status]} />}
@@ -92,7 +92,7 @@ export default function ClientHome() {
                 return (
                   <ListRow
                     key={request.id}
-                    href={`/cliente/solicitacoes/${request.id}`}
+                    href={`/cliente/solicitacoes/detalhe?id=${request.id}`}
                     title={request.title}
                     meta={count === 1 ? '1 proposta' : `${count} propostas`}
                     aside={<Badge label={requestLabels[request.status]} />}

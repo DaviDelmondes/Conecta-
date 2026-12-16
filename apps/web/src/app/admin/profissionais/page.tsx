@@ -37,7 +37,7 @@ export default function ProfessionalsPage() {
           {visible.map((item) => (
             <ListRow
               key={item.userId}
-              href={`/admin/profissionais/${item.userId}`}
+              href={`/admin/profissionais/detalhe?id=${item.userId}`}
               title={userName(state, item.userId)}
               meta={item.headline || 'Cadastro ainda não preenchido'}
               aside={<Badge label={professionalLabels[item.status]} />}

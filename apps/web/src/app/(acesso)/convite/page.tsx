@@ -1,7 +1,8 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { z } from 'zod';
+import { useQuery } from '@/lib/use-query';
 import {
   Button,
   ButtonLink,
@@ -25,7 +26,7 @@ const schema = z.object({
 });
 
 export default function InvitePage() {
-  const { token } = useParams<{ token: string }>();
+  const token = useQuery('token');
   const router = useRouter();
   const { ready, state } = useDemo();
   const invite = state.invites.find((item) => item.token === token && item.status === 'SENT');

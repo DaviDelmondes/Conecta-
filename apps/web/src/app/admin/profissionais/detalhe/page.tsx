@@ -1,8 +1,8 @@
 'use client';
 
 import { professionalTransitions, type ProfessionalStatus } from '@conectae/shared';
-import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { useQuery } from '@/lib/use-query';
 import {
   Badge,
   Button,
@@ -25,7 +25,7 @@ const actions: Partial<Record<ProfessionalStatus, string>> = {
 };
 
 export default function ProfessionalPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   const { state } = usePanel();
   const [reason, setReason] = useState('');
   const profile = state.professionals.find((item) => item.userId === id);

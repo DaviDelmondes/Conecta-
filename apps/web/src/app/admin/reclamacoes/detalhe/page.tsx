@@ -1,9 +1,9 @@
 'use client';
 
 import { formatCents } from '@conectae/shared';
-import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
+import { useQuery } from '@/lib/use-query';
 import {
   Badge,
   Button,
@@ -88,7 +88,7 @@ function DecisionForm({ complaintId, netCents }: { complaintId: string; netCents
 }
 
 export default function ComplaintPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   const { state } = usePanel();
   const complaint = state.complaints.find((item) => item.id === id);
   const contract = state.contracts.find((item) => item.id === complaint?.contractId);

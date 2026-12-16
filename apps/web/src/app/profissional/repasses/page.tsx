@@ -49,7 +49,7 @@ export default function PayoutsPage() {
               <tr key={contract.id}>
                 <td className="min-w-56">
                   <Link
-                    href={`/profissional/contratacoes/${contract.id}`}
+                    href={`/profissional/contratacoes/detalhe?id=${contract.id}`}
                     className="font-semibold text-brand underline"
                   >
                     {viewRequestAsProfessional(state, user.id, contract.requestId)?.title}

@@ -2,8 +2,8 @@
 
 import { formatCents } from '@conectae/shared';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { useQuery } from '@/lib/use-query';
 import {
   Badge,
   Button,
@@ -34,7 +34,7 @@ const sorters = {
 } as const;
 
 export default function RequestPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   const { state, user } = usePanel();
   const [sort, setSort] = useState<keyof typeof sorters>('price');
   const [cancelling, setCancelling] = useState(false);
@@ -80,7 +80,9 @@ export default function RequestPage() {
           </Button>
         )}
         {contract && (
-          <ButtonLink href={`/cliente/contratacoes/${contract.id}`}>Ver contratação</ButtonLink>
+          <ButtonLink href={`/cliente/contratacoes/detalhe?id=${contract.id}`}>
+            Ver contratação
+          </ButtonLink>
         )}
       </PageHeader>
 
@@ -119,7 +121,7 @@ export default function RequestPage() {
                 <tr key={proposal.id} className={isProposalActive(proposal) ? '' : 'text-muted'}>
                   <td className="min-w-44">
                     <Link
-                      href={`/cliente/propostas/${proposal.id}`}
+                      href={`/cliente/propostas/detalhe?id=${proposal.id}`}
                       className="font-semibold text-brand underline"
                     >
                       {userName(state, proposal.professionalId)}

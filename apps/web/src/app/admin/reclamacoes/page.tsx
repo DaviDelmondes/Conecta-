@@ -16,7 +16,7 @@ export default function ComplaintsPage() {
           {state.complaints.map((item) => (
             <ListRow
               key={item.id}
-              href={`/admin/reclamacoes/${item.id}`}
+              href={`/admin/reclamacoes/detalhe?id=${item.id}`}
               title={item.reason}
               meta={`${userName(state, item.authorId)}, ${formatDate(item.createdAt)}`}
               aside={<Badge label={complaintLabels[item.status]} />}

@@ -1,9 +1,9 @@
 'use client';
 
 import { formatCents, formatRate } from '@conectae/shared';
-import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
+import { useQuery } from '@/lib/use-query';
 import {
   Badge,
   Button,
@@ -67,7 +67,7 @@ export function ContractList({ side }: { side: Side }) {
           {contracts.map((contract) => (
             <ListRow
               key={contract.id}
-              href={`${base}/contratacoes/${contract.id}`}
+              href={`${base}/contratacoes/detalhe?id=${contract.id}`}
               title={state.requests.find((item) => item.id === contract.requestId)?.title ?? ''}
               meta={`Com ${userName(state, side === 'CLIENT' ? contract.professionalId : contract.clientId)}`}
               aside={
@@ -421,7 +421,7 @@ function NextStep({ contract, side }: { contract: Contract; side: Side }) {
 }
 
 export function ContractDetail({ side }: { side: Side }) {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   const { state, user } = usePanel();
   const contract = state.contracts.find(
     (item) =>

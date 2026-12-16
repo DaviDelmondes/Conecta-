@@ -144,7 +144,7 @@ function AcceptForm({ proposal }: { proposal: Proposal }) {
         }),
       'Proposta aceita. Falta o pagamento.',
     );
-    if (done) router.push(`/cliente/contratacoes/${contractId}`);
+    if (done) router.push(`/cliente/contratacoes/detalhe?id=${contractId}`);
   }
 
   return (
@@ -322,7 +322,7 @@ export function ClientNegotiation({ proposalId }: { proposalId: string }) {
       proposal={proposal}
       requestTitle={request.title}
       area={formatArea(request.address)}
-      back={{ href: `/cliente/solicitacoes/${request.id}`, label: 'a solicitação' }}
+      back={{ href: `/cliente/solicitacoes/detalhe?id=${request.id}`, label: 'a solicitação' }}
     />
   );
 }

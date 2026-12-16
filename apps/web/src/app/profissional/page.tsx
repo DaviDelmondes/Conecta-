@@ -38,7 +38,7 @@ export default function ProfessionalHome() {
               {counters.map((proposal) => (
                 <ListRow
                   key={proposal.id}
-                  href={`/profissional/propostas/${proposal.id}`}
+                  href={`/profissional/propostas/detalhe?id=${proposal.id}`}
                   title={titleOf(proposal.requestId)}
                   meta={`O cliente propôs ${formatCents(latestVersion(proposal).priceCents)}`}
                 />
@@ -55,7 +55,7 @@ export default function ProfessionalHome() {
               {contracts.map((contract) => (
                 <ListRow
                   key={contract.id}
-                  href={`/profissional/contratacoes/${contract.id}`}
+                  href={`/profissional/contratacoes/detalhe?id=${contract.id}`}
                   title={titleOf(contract.requestId)}
                   meta={`Para ${userName(state, contract.clientId)}`}
                   aside={<Badge label={contractLabels[contract.status]} />}
@@ -80,7 +80,7 @@ export default function ProfessionalHome() {
               {opportunities.slice(0, 3).map((item) => (
                 <ListRow
                   key={item.id}
-                  href={`/profissional/oportunidades/${item.id}`}
+                  href={`/profissional/oportunidades/detalhe?id=${item.id}`}
                   title={item.title}
                   meta={item.mode === 'REMOTE' ? 'Remoto' : item.area}
                 />

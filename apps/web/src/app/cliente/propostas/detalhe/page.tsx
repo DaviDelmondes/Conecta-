@@ -1,9 +1,9 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { useQuery } from '@/lib/use-query';
 import { ClientNegotiation } from '@/components/negotiation';
 
 export default function ClientProposalPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   return <ClientNegotiation proposalId={id} />;
 }

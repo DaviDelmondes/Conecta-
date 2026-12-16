@@ -56,6 +56,7 @@ pnpm --filter api test:watch
 - Variáveis da api: copiar `apps/api/.env.example` para `apps/api/.env` (opcional; a porta padrão é 3001).
 - `packages/shared` é consumido compilado (`dist/`). Os scripts da raiz já o compilam antes; ao usar `--filter` num clone novo, rode antes `pnpm build:shared`.
 - **Web em modo demonstração:** as telas ainda não chamam a API. Os dados são fictícios (`apps/web/src/lib/demo/seed.ts`), ficam no navegador e toda ação passa por `lib/demo/domain.ts`, que aplica as regras de negócio com testes. Ao criar a API, trocar `lib/demo/store.ts` por chamadas reais; a validação que vale é sempre a do servidor.
+- **GitHub Pages:** cada push na `main` publica a web estática (`.github/workflows/pages.yml`). Por isso as telas de detalhe usam `?id=` em vez de rotas dinâmicas (`[id]`), e links internos usam `Link`, `Form` ou `router`, que respeitam a subpasta do site.
 - Estados, transições e cálculo de comissão são compartilhados em `packages/shared`.
 - A api é ESM: imports relativos levam extensão `.js` (`./app.module.js`).
 - TODO: Prisma e PostgreSQL ainda não configurados (última etapa da base). Os comandos `pnpm prisma ...` só existirão depois disso; nunca editar migrations já aplicadas.

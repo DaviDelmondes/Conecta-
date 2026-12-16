@@ -1,13 +1,13 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { useQuery } from '@/lib/use-query';
 import { Negotiation } from '@/components/negotiation';
 import { Empty } from '@/components/ui';
 import { viewRequestAsProfessional } from '@/lib/demo/domain';
 import { usePanel } from '@/lib/demo/store';
 
 export default function ProfessionalProposalPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useQuery('id');
   const { state, user } = usePanel();
   const proposal = state.proposals.find(
     (item) => item.id === id && item.professionalId === user.id,

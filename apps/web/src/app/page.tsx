@@ -1,5 +1,6 @@
+import Form from 'next/form';
 import Link from 'next/link';
-import { Logo } from '@/components/brand';
+import { DemoNote, Logo } from '@/components/brand';
 import { ButtonLink } from '@/components/ui';
 import { seed } from '@/lib/demo/seed';
 
@@ -48,6 +49,7 @@ export default function HomePage() {
   const categories = seed.categories.filter((item) => item.active);
   return (
     <>
+      <DemoNote />
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5">
         <Logo />
         <nav aria-label="Principal" className="flex items-center gap-2 sm:gap-6">
@@ -72,7 +74,7 @@ export default function HomePage() {
                 Descreva o problema e receba propostas de profissionais aprovados pela Conectaê, em
                 São Paulo e região.
               </p>
-              <form
+              <Form
                 action="/cliente/solicitacoes/nova"
                 className="mt-8 rounded-xl bg-white p-3 text-ink sm:flex sm:gap-3"
               >
@@ -92,7 +94,7 @@ export default function HomePage() {
                 >
                   Pedir propostas
                 </button>
-              </form>
+              </Form>
             </div>
 
             <figure className="rounded-2xl bg-white p-5 text-ink sm:p-6">

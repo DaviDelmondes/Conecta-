@@ -11,6 +11,8 @@ const body = Figtree({ subsets: ['latin'], variable: '--font-body' });
 export const metadata: Metadata = {
   title: { default: `${APP_NAME}: suporte de TI em São Paulo`, template: `%s | ${APP_NAME}` },
   description: APP_TAGLINE,
+  // Enquanto for demonstração com dados fictícios, fica fora dos buscadores.
+  robots: { index: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
