@@ -1,25 +1,24 @@
 'use client';
 
 import { formatCents, type PaymentStatus } from '@conectae/shared';
+import Link from 'next/link';
 import { useState } from 'react';
 import { Badge, Empty, PageHeader, Table } from '@/components/ui';
 import { userName, usePanel } from '@/lib/demo/store';
-import { contractLabels, formatDateTime, paymentLabels } from '@/lib/labels';
+import { formatDateTime, orderLabels, paymentLabels } from '@/lib/labels';
 
 export default function PaymentsPage() {
   const { state } = usePanel();
   const [filter, setFilter] = useState('ALL');
   const rows = state.payments.flatMap((payment) => {
-    const contract = state.contracts.find((item) => item.id === payment.contractId);
-    return contract && (filter === 'ALL' || payment.status === filter)
-      ? [{ payment, contract }]
-      : [];
+    const order = state.orders.find((item) => item.id === payment.orderId);
+    return order && (filter === 'ALL' || payment.status === filter) ? [{ payment, order }] : [];
   });
   return (
     <>
       <PageHeader
         title="Pagamentos"
-        description="Reembolsos são feitos na decisão de uma reclamação."
+        description="Reembolsos são feitos no cancelamento do pedido ou na decisão de uma reclamação."
       >
         <label className="flex items-center gap-2">
           <span className="text-muted">Situação</span>
@@ -40,21 +39,18 @@ export default function PaymentsPage() {
       {rows.length === 0 ? (
         <Empty>Nenhum pagamento nesta situação.</Empty>
       ) : (
-        <Table
-          head={['Serviço', 'Cliente e profissional', 'Valor', 'Pagamento', 'Contratação', 'Data']}
-        >
-          {rows.map(({ payment, contract }) => (
+        <Table head={['Pedido', 'Cliente', 'Valor', 'Pagamento', 'Situação do pedido', 'Data']}>
+          {rows.map(({ payment, order }) => (
             <tr key={payment.id}>
               <td className="min-w-56 font-semibold">
-                {state.requests.find((item) => item.id === contract.requestId)?.title}
-                {payment.kind === 'EXTRA' && (
-                  <span className="block font-normal text-muted">Valor adicional</span>
+                <Link href={`/admin/pedidos/detalhe?id=${order.id}`} className="hover:underline">
+                  {order.number}, {order.title}
+                </Link>
+                {payment.kind === 'ADDITIONAL' && (
+                  <span className="block font-normal text-muted">Complemento</span>
                 )}
               </td>
-              <td className="min-w-40">
-                {userName(state, contract.clientId)}
-                <span className="block text-muted">{userName(state, contract.professionalId)}</span>
-              </td>
+              <td className="min-w-40">{userName(state, order.clientId)}</td>
               <td className="whitespace-nowrap">
                 {formatCents(payment.amountCents)}
                 {payment.refundedCents > 0 && (
@@ -67,7 +63,7 @@ export default function PaymentsPage() {
                 <Badge label={paymentLabels[payment.status]} />
               </td>
               <td>
-                <Badge label={contractLabels[contract.status]} />
+                <Badge label={orderLabels[order.status]} />
               </td>
               <td className="whitespace-nowrap">{formatDateTime(payment.createdAt)}</td>
             </tr>

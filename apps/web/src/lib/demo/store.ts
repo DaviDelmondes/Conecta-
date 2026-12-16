@@ -3,13 +3,13 @@
 import { useSyncExternalStore } from 'react';
 import { DomainError, type Context } from './domain';
 import { seed } from './seed';
-import type { DemoState, User } from './types';
+import type { DemoState, User } from './model';
 
 /**
  * Armazenamento da demonstração: dados no localStorage (compartilhados entre abas) e acesso
  * no sessionStorage (cada aba pode usar um papel). Será trocado por chamadas à API.
  */
-const STATE_KEY = 'conectae-demo-v2';
+const STATE_KEY = 'conectae-demo-v3';
 const SESSION_KEY = 'conectae-demo-user';
 
 interface Snapshot {

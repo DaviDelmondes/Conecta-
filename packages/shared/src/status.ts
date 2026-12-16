@@ -1,63 +1,65 @@
-export type Role = 'CLIENT' | 'PROFESSIONAL' | 'ADMIN';
+export type Role = 'CLIENT' | 'TECHNICIAN' | 'ADMIN';
 export type PersonType = 'INDIVIDUAL' | 'COMPANY';
+export type ServiceMode = 'ONSITE' | 'REMOTE';
+/** Serviço do catálogo (preço fixo) ou problema a diagnosticar (orçamento). */
+export type ServiceOrderKind = 'CATALOG' | 'DIAGNOSIS';
 
 /** Para cada estado, os estados seguintes permitidos. */
 export type TransitionMap<S extends string> = Readonly<Record<S, readonly S[]>>;
 
-export type ProfessionalStatus =
-  'INVITED' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'REMOVED';
+/** Pessoas da equipe Conectaê, criadas só por convite do admin. */
+export type TeamMemberStatus = 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
 
-export const professionalTransitions: TransitionMap<ProfessionalStatus> = {
-  INVITED: ['PENDING_REVIEW', 'REMOVED'],
-  PENDING_REVIEW: ['APPROVED', 'REJECTED'],
-  APPROVED: ['SUSPENDED', 'REMOVED'],
-  REJECTED: [],
-  SUSPENDED: ['APPROVED', 'REMOVED'],
+export const teamMemberTransitions: TransitionMap<TeamMemberStatus> = {
+  INVITED: ['ACTIVE', 'REMOVED'],
+  ACTIVE: ['SUSPENDED', 'REMOVED'],
+  SUSPENDED: ['ACTIVE', 'REMOVED'],
   REMOVED: [],
 };
 
-export type ServiceRequestStatus =
-  'DRAFT' | 'OPEN' | 'NEGOTIATING' | 'CONTRACTED' | 'CANCELLED' | 'EXPIRED';
-
-export const serviceRequestTransitions: TransitionMap<ServiceRequestStatus> = {
-  DRAFT: ['OPEN', 'CANCELLED'],
-  OPEN: ['NEGOTIATING', 'CANCELLED', 'EXPIRED'],
-  NEGOTIATING: ['CONTRACTED', 'CANCELLED', 'EXPIRED'],
-  CONTRACTED: [],
-  CANCELLED: [],
-  EXPIRED: [],
-};
-
-export type ProposalStatus =
-  'SENT' | 'COUNTERED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
-
-export const proposalTransitions: TransitionMap<ProposalStatus> = {
-  SENT: ['COUNTERED', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'],
-  COUNTERED: ['COUNTERED', 'ACCEPTED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'],
-  ACCEPTED: [],
-  DECLINED: [],
-  WITHDRAWN: [],
-  EXPIRED: [],
-};
-
-export type ContractStatus =
+export type ServiceOrderStatus =
+  | 'REQUESTED'
+  | 'QUOTE_SENT'
+  | 'QUOTE_DECLINED'
   | 'AWAITING_PAYMENT'
   | 'PAID'
+  | 'SCHEDULED'
   | 'IN_PROGRESS'
   | 'AWAITING_CONFIRMATION'
   | 'COMPLETED'
   | 'CANCELLED'
   | 'DISPUTED';
 
-export const contractTransitions: TransitionMap<ContractStatus> = {
-  AWAITING_PAYMENT: ['PAID', 'CANCELLED'],
-  PAID: ['IN_PROGRESS', 'CANCELLED', 'DISPUTED'],
-  IN_PROGRESS: ['AWAITING_CONFIRMATION', 'CANCELLED', 'DISPUTED'],
-  AWAITING_CONFIRMATION: ['COMPLETED', 'DISPUTED'],
-  COMPLETED: [],
-  CANCELLED: [],
-  // TODO: saídas da disputa dependem da política de reembolso, ainda não definida.
-  DISPUTED: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+const transitionsByKind: Record<ServiceOrderKind, readonly ServiceOrderStatus[]> = {
+  CATALOG: ['AWAITING_PAYMENT', 'CANCELLED'],
+  DIAGNOSIS: ['QUOTE_SENT', 'CANCELLED'],
+};
+
+/** O primeiro passo depende do tipo: só diagnóstico passa por orçamento. */
+export function serviceOrderTransitions(kind: ServiceOrderKind): TransitionMap<ServiceOrderStatus> {
+  return {
+    REQUESTED: transitionsByKind[kind],
+    QUOTE_SENT: ['AWAITING_PAYMENT', 'QUOTE_DECLINED', 'CANCELLED'],
+    QUOTE_DECLINED: [],
+    AWAITING_PAYMENT: ['PAID', 'CANCELLED'],
+    PAID: ['SCHEDULED', 'CANCELLED', 'DISPUTED'],
+    SCHEDULED: ['IN_PROGRESS', 'CANCELLED', 'DISPUTED'],
+    IN_PROGRESS: ['AWAITING_CONFIRMATION', 'DISPUTED'],
+    AWAITING_CONFIRMATION: ['COMPLETED', 'DISPUTED'],
+    COMPLETED: ['DISPUTED'],
+    CANCELLED: [],
+    DISPUTED: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+  };
+}
+
+export type QuoteStatus = 'DRAFT' | 'SENT' | 'APPROVED' | 'DECLINED' | 'EXPIRED';
+
+export const quoteTransitions: TransitionMap<QuoteStatus> = {
+  DRAFT: ['SENT'],
+  SENT: ['APPROVED', 'DECLINED', 'EXPIRED'],
+  APPROVED: [],
+  DECLINED: [],
+  EXPIRED: [],
 };
 
 export type PaymentStatus =

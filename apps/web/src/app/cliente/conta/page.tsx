@@ -7,23 +7,21 @@ export default function AccountPage() {
   const { state, user } = usePanel();
 
   function exportData() {
-    const requests = state.requests.filter((item) => item.clientId === user.id);
-    const requestIds = new Set(requests.map((item) => item.id));
-    const contracts = state.contracts.filter((item) => item.clientId === user.id);
-    const contractIds = new Set(contracts.map((item) => item.id));
+    const orders = state.orders.filter((item) => item.clientId === user.id);
+    const ids = new Set(orders.map((item) => item.id));
+    const own = <T extends { orderId: string }>(list: T[]) =>
+      list.filter((item) => ids.has(item.orderId));
     const data = {
       conta: user,
-      solicitacoes: requests,
-      propostas: state.proposals.filter((item) => requestIds.has(item.requestId)),
-      // A comissão é um dado entre a Conectaê e o profissional.
-      contratacoes: contracts.map(({ snapshot: { commissionBps: _bps, ...terms }, ...item }) => ({
-        ...item,
-        termos: terms,
+      // O texto dos avisos do técnico à administração é interno; vai só a quantidade.
+      pedidos: orders.map(({ extraNotices, ...order }) => ({
+        ...order,
+        avisosInternos: extraNotices.length,
       })),
-      pagamentos: state.payments.filter((item) => contractIds.has(item.contractId)),
-      mensagens: state.messages.filter((item) => item.authorId === user.id),
-      avaliacoes: state.reviews.filter((item) => item.authorId === user.id),
-      reclamacoes: state.complaints.filter((item) => item.authorId === user.id),
+      orcamentos: own(state.quotes),
+      pagamentos: own(state.payments),
+      avaliacoes: own(state.reviews),
+      reclamacoes: own(state.complaints),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -53,7 +51,7 @@ export default function AccountPage() {
         </Section>
         <Section title="Seus dados na Conectaê">
           <p className="mb-4">
-            Baixe uma cópia das suas solicitações, contratações, mensagens e avaliações.
+            Baixe uma cópia dos seus pedidos, orçamentos, pagamentos e avaliações.
           </p>
           <Button variant="secondary" onClick={exportData}>
             Baixar meus dados

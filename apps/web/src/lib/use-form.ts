@@ -1,6 +1,6 @@
 'use client';
 
-import { parseHundredths } from '@conectae/shared';
+import { parseCents } from '@conectae/shared';
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 
@@ -9,23 +9,13 @@ const text = (message: string, max = 2_000) =>
 
 /** Valor digitado em reais ("1.250,50") convertido em centavos inteiros. */
 export const money = z.string().transform((value, ctx) => {
-  const cents = parseHundredths(value);
+  const cents = parseCents(value);
   if (cents !== null && cents > 0) return cents;
   ctx.addIssue({ code: 'custom', message: 'Informe um valor como 250 ou 250,00.' });
   return z.NEVER;
 });
 
 export const required = text;
-
-export const termsSchema = z.object({
-  priceCents: money,
-  leadTimeDays: z.coerce
-    .number('Informe o prazo em dias.')
-    .int('Use dias inteiros.')
-    .min(1, 'Informe pelo menos 1 dia.')
-    .max(365, 'Informe no máximo 365 dias.'),
-  scope: text('Descreva o que está incluído.'),
-});
 
 /**
  * Liga um formulário nativo a um schema zod. Campos listados em `multiple` chegam como array.

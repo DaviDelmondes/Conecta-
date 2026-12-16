@@ -49,7 +49,7 @@ export default function SignUpPage() {
     <>
       <PageHeader
         title="Criar conta de cliente"
-        description="Para pedir propostas e contratar serviços. Profissionais entram por convite."
+        description="Para pedir serviços, pagar e acompanhar os atendimentos."
       />
       <form {...formProps} className="space-y-5">
         <FieldGroup legend="A conta é para">

@@ -192,23 +192,6 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
   );
 }
 
-export function Rating({ value }: { value: { average: number; count: number } | null }) {
-  if (!value) return <span className="text-muted">Sem avaliações ainda</span>;
-  const average = value.average.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  return (
-    <span>
-      <span aria-hidden className="text-[#b98900]">
-        ★
-      </span>{' '}
-      <strong>{average}</strong>
-      <span className="text-muted">
-        {' '}
-        ({value.count} {value.count === 1 ? 'avaliação' : 'avaliações'})
-      </span>
-    </span>
-  );
-}
-
 // ---------------------------------------------------------------- formulários
 
 const controlClass =

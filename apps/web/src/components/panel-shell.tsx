@@ -5,34 +5,34 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import { DemoNote, Logo } from '@/components/brand';
-import { Badge, Button, ButtonLink, Notice } from '@/components/ui';
+import { Button, ButtonLink } from '@/components/ui';
+import { isActiveMember } from '@/lib/demo/domain';
 import { resetDemo, signInAs, signOut, useDemo } from '@/lib/demo/store';
-import { professionalLabels, roleLabels } from '@/lib/labels';
+import type { User } from '@/lib/demo/model';
+import { roleLabels } from '@/lib/labels';
 
 const navigation: Record<Role, [string, string][]> = {
   CLIENT: [
     ['/cliente', 'Início'],
-    ['/cliente/solicitacoes', 'Solicitações'],
-    ['/cliente/contratacoes', 'Contratações'],
+    ['/cliente/pedidos', 'Meus pedidos'],
     ['/cliente/conta', 'Minha conta'],
   ],
-  PROFESSIONAL: [
-    ['/profissional', 'Início'],
-    ['/profissional/oportunidades', 'Oportunidades'],
-    ['/profissional/propostas', 'Propostas'],
-    ['/profissional/contratacoes', 'Contratações'],
-    ['/profissional/repasses', 'Repasses'],
-    ['/profissional/perfil', 'Perfil'],
-  ],
+  TECHNICIAN: [['/tecnico', 'Meus atendimentos']],
   ADMIN: [
     ['/admin', 'Visão geral'],
-    ['/admin/profissionais', 'Profissionais'],
-    ['/admin/convites', 'Convites'],
-    ['/admin/categorias', 'Categorias e comissões'],
+    ['/admin/pedidos', 'Pedidos'],
+    ['/admin/catalogo', 'Catálogo e preços'],
+    ['/admin/equipe', 'Equipe'],
     ['/admin/pagamentos', 'Pagamentos'],
     ['/admin/reclamacoes', 'Reclamações'],
     ['/admin/auditoria', 'Auditoria'],
   ],
+};
+
+const homes: Record<Role, string> = {
+  CLIENT: '/cliente',
+  TECHNICIAN: '/tecnico',
+  ADMIN: '/admin',
 };
 
 export function PanelShell({ role, children }: { role: Role; children: ReactNode }) {
@@ -43,14 +43,17 @@ export function PanelShell({ role, children }: { role: Role; children: ReactNode
 
   if (!ready) return <p className="p-8 text-muted">Carregando…</p>;
 
-  if (user?.role !== role) {
-    const example = state.users.find((item) => item.role === role);
+  const canEnter = (item: User) =>
+    item.roles.includes(role) && (role === 'CLIENT' || isActiveMember(state, item.id));
+
+  if (!user || !canEnter(user)) {
+    const example = state.users.find(canEnter);
     return (
       <main className="mx-auto max-w-lg px-6 py-20">
         <Logo />
         <h1 className="mt-10 text-3xl font-bold">Entre para continuar</h1>
         <p className="mt-3 text-muted">
-          Esta página é do painel {roleLabels[role].toLowerCase()}.
+          Esta página é da área de {roleLabels[role].toLowerCase()}.
           {user && ` Agora você está como ${user.name}.`}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
@@ -66,8 +69,9 @@ export function PanelShell({ role, children }: { role: Role; children: ReactNode
   }
 
   const items = navigation[role];
-  const home = items[0]?.[0] ?? '/';
-  const status = state.professionals.find((item) => item.userId === user.id)?.status;
+  const home = homes[role];
+  // Quem é da equipe pode ter mais de um papel: oferece a troca de área.
+  const otherRoles = user.roles.filter((item) => item !== role);
 
   return (
     <>
@@ -104,6 +108,15 @@ export function PanelShell({ role, children }: { role: Role; children: ReactNode
           </nav>
           <div className="flex items-center justify-between gap-3 border-t border-line py-3 lg:mt-6 lg:block">
             <p className="min-w-0 truncate font-medium">{user.companyName ?? user.name}</p>
+            {otherRoles.map((item) => (
+              <Link
+                key={item}
+                href={homes[item]}
+                className="block py-1 font-medium text-brand hover:underline"
+              >
+                Ir para {roleLabels[item].toLowerCase()}
+              </Link>
+            ))}
             <button
               type="button"
               className="py-1 font-medium text-brand hover:underline"
@@ -117,19 +130,6 @@ export function PanelShell({ role, children }: { role: Role; children: ReactNode
           </div>
         </aside>
         <main className="min-w-0 px-4 py-8 pb-24 sm:px-8">
-          {status && status !== 'APPROVED' && (
-            <div className="mb-8">
-              <Notice>
-                <p className="flex flex-wrap items-center gap-2 font-semibold">
-                  Seu cadastro <Badge label={professionalLabels[status]} />
-                </p>
-                <p className="mt-1">
-                  Enquanto ele não estiver aprovado, você não recebe oportunidades nem envia
-                  propostas.
-                </p>
-              </Notice>
-            </div>
-          )}
           <Suspense>{children}</Suspense>
         </main>
       </div>

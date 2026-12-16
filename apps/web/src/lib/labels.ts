@@ -1,11 +1,11 @@
 import type {
   ComplaintStatus,
-  ContractStatus,
   PaymentStatus,
-  ProfessionalStatus,
-  ProposalStatus,
+  QuoteStatus,
   Role,
-  ServiceRequestStatus,
+  ServiceMode,
+  ServiceOrderStatus,
+  TeamMemberStatus,
 } from '@conectae/shared';
 
 export type Tone = 'neutral' | 'info' | 'attention' | 'success' | 'danger';
@@ -14,50 +14,36 @@ export interface Label {
   tone: Tone;
 }
 
-export const requestLabels: Record<ServiceRequestStatus, Label> = {
-  DRAFT: { text: 'Rascunho', tone: 'neutral' },
-  OPEN: { text: 'Aguardando propostas', tone: 'info' },
-  NEGOTIATING: { text: 'Em negociação', tone: 'attention' },
-  CONTRACTED: { text: 'Contratada', tone: 'success' },
-  CANCELLED: { text: 'Cancelada', tone: 'neutral' },
-  EXPIRED: { text: 'Expirada', tone: 'neutral' },
-};
-
-export const proposalLabels: Record<ProposalStatus, Label> = {
-  SENT: { text: 'Enviada', tone: 'info' },
-  COUNTERED: { text: 'Com contraproposta', tone: 'attention' },
-  ACCEPTED: { text: 'Aceita', tone: 'success' },
-  DECLINED: { text: 'Recusada', tone: 'neutral' },
-  WITHDRAWN: { text: 'Retirada', tone: 'neutral' },
-  EXPIRED: { text: 'Expirada', tone: 'neutral' },
-};
-
-export const contractLabels: Record<ContractStatus, Label> = {
+export const orderLabels: Record<ServiceOrderStatus, Label> = {
+  // Pedido de catálogo sai daqui na hora; só diagnóstico fica aguardando orçamento.
+  REQUESTED: { text: 'Aguardando orçamento', tone: 'info' },
+  QUOTE_SENT: { text: 'Orçamento enviado', tone: 'attention' },
+  QUOTE_DECLINED: { text: 'Orçamento recusado', tone: 'neutral' },
   AWAITING_PAYMENT: { text: 'Aguardando pagamento', tone: 'attention' },
-  PAID: { text: 'Paga, a iniciar', tone: 'info' },
-  IN_PROGRESS: { text: 'Em andamento', tone: 'info' },
+  PAID: { text: 'Pago, a agendar', tone: 'info' },
+  SCHEDULED: { text: 'Agendado', tone: 'info' },
+  IN_PROGRESS: { text: 'Em atendimento', tone: 'info' },
   AWAITING_CONFIRMATION: { text: 'Aguardando confirmação', tone: 'attention' },
-  COMPLETED: { text: 'Concluída', tone: 'success' },
-  CANCELLED: { text: 'Cancelada', tone: 'neutral' },
-  DISPUTED: { text: 'Em disputa', tone: 'danger' },
+  COMPLETED: { text: 'Concluído', tone: 'success' },
+  CANCELLED: { text: 'Cancelado', tone: 'neutral' },
+  DISPUTED: { text: 'Em análise', tone: 'danger' },
+};
+
+export const quoteLabels: Record<QuoteStatus, Label> = {
+  DRAFT: { text: 'Rascunho', tone: 'neutral' },
+  SENT: { text: 'Aguardando resposta', tone: 'attention' },
+  APPROVED: { text: 'Aprovado', tone: 'success' },
+  DECLINED: { text: 'Recusado', tone: 'neutral' },
+  EXPIRED: { text: 'Expirado', tone: 'neutral' },
 };
 
 export const paymentLabels: Record<PaymentStatus, Label> = {
   PENDING: { text: 'Pendente', tone: 'attention' },
   APPROVED: { text: 'Aprovado', tone: 'success' },
-  DECLINED: { text: 'Recusado', tone: 'danger' },
+  DECLINED: { text: 'Não aprovado', tone: 'neutral' },
   REFUNDED: { text: 'Reembolsado', tone: 'neutral' },
   PARTIALLY_REFUNDED: { text: 'Reembolso parcial', tone: 'neutral' },
   CHARGEBACK: { text: 'Contestado no cartão', tone: 'danger' },
-};
-
-export const professionalLabels: Record<ProfessionalStatus, Label> = {
-  INVITED: { text: 'Convite enviado', tone: 'neutral' },
-  PENDING_REVIEW: { text: 'Em análise', tone: 'attention' },
-  APPROVED: { text: 'Aprovado', tone: 'success' },
-  REJECTED: { text: 'Recusado', tone: 'danger' },
-  SUSPENDED: { text: 'Suspenso', tone: 'danger' },
-  REMOVED: { text: 'Removido', tone: 'neutral' },
 };
 
 export const complaintLabels: Record<ComplaintStatus, Label> = {
@@ -67,10 +53,22 @@ export const complaintLabels: Record<ComplaintStatus, Label> = {
   REJECTED: { text: 'Não procedente', tone: 'neutral' },
 };
 
+export const memberLabels: Record<TeamMemberStatus, Label> = {
+  INVITED: { text: 'Convite enviado', tone: 'attention' },
+  ACTIVE: { text: 'Ativo', tone: 'success' },
+  SUSPENDED: { text: 'Suspenso', tone: 'danger' },
+  REMOVED: { text: 'Removido', tone: 'neutral' },
+};
+
 export const roleLabels: Record<Role, string> = {
   CLIENT: 'Cliente',
-  PROFESSIONAL: 'Profissional',
+  TECHNICIAN: 'Técnico',
   ADMIN: 'Administração',
+};
+
+export const modeLabels: Record<ServiceMode, string> = {
+  ONSITE: 'No endereço',
+  REMOTE: 'Remoto',
 };
 
 const timeZone = 'America/Sao_Paulo';
@@ -82,7 +80,15 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone,
 });
 const dateOnly = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone });
+const visit = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone,
+});
 
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
 export const formatDate = (iso: string) => dateOnly.format(new Date(iso));
-export const formatDays = (days: number) => (days === 1 ? '1 dia' : `${days} dias`);
+export const formatVisit = (iso: string) => visit.format(new Date(iso));

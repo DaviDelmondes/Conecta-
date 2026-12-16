@@ -1,54 +1,42 @@
 import Form from 'next/form';
 import Link from 'next/link';
 import { DemoNote, Logo } from '@/components/brand';
+import { CatalogList } from '@/components/catalog-list';
 import { ButtonLink } from '@/components/ui';
 
 const steps = [
   {
-    title: 'Conte o que precisa',
-    text: 'Descreva o problema, anexe fotos e diga se prefere atendimento remoto ou no local.',
+    title: 'Escolha ou descreva',
+    text: 'Peça um serviço do catálogo, com preço fixo, ou conte o problema para receber um orçamento.',
   },
   {
-    title: 'Compare as propostas',
-    text: 'Veja valor, prazo e avaliações lado a lado. Converse e faça uma contraproposta.',
+    title: 'Aprove e pague',
+    text: 'Você vê o valor e o que está incluído antes de decidir. O preço fica registrado no pedido.',
   },
   {
-    title: 'Contrate e acompanhe',
-    text: 'O valor e o escopo ficam registrados. O profissional recebe depois que você confirma.',
+    title: 'Receba nosso técnico',
+    text: 'Marcamos o horário e avisamos o nome de quem vai. No fim, você recebe o relatório e confirma.',
   },
-];
-
-/** Exemplos de pedidos, não categorias: cada um só preenche o título do formulário. */
-const problems = [
-  { title: 'Meu computador está lento', text: 'Demora para ligar, trava ou esquenta' },
-  { title: 'O Wi-Fi não chega em todo lugar', text: 'Sinal fraco ou quedas em casa ou na loja' },
-  { title: 'Preciso formatar meu computador', text: 'Com cópia dos arquivos antes de começar' },
-  { title: 'Quero um backup automático', text: 'Para não depender de um único aparelho' },
 ];
 
 const example = [
-  { who: 'Profissional A', price: 'R$ 280,00', time: '2 dias', scope: 'Limpeza e pasta térmica' },
-  {
-    who: 'Profissional B',
-    price: 'R$ 330,00',
-    time: '2 dias',
-    scope: 'Inclui backup e revisão em 7 dias',
-  },
-  { who: 'Profissional C', price: 'R$ 240,00', time: '4 dias', scope: 'Retira e entrega' },
+  { when: 'Segunda, 12h', what: 'Pedido feito e pago' },
+  { when: 'Segunda, 15h', what: 'Agendado para quinta, às 14h' },
+  { when: 'Quinta, 14h', what: 'Joana Prado, da equipe Conectaê, chega para instalar' },
 ];
 
 const guarantees = [
   {
-    title: 'Preço só muda com o seu sim',
-    text: 'Apareceu um imprevisto? O profissional envia o valor e o motivo. Sem a sua aprovação, não há cobrança.',
+    title: 'O preço só muda com o seu sim',
+    text: 'Apareceu um imprevisto? Enviamos um orçamento complementar com o motivo. Sem a sua aprovação, nada é feito nem cobrado.',
   },
   {
-    title: 'Seu endereço fica guardado',
-    text: 'Até a contratação ser paga, os profissionais veem só o bairro e a cidade.',
+    title: 'Você sabe quem vai',
+    text: 'Os técnicos são da nossa equipe. Você recebe o nome antes da visita, e nenhum outro técnico vê o seu endereço.',
   },
   {
     title: 'Seus dados, sua autorização',
-    text: 'Ninguém mexe no seu computador sem você autorizar o acesso e ser avisado sobre o backup.',
+    text: 'Ninguém mexe no seu computador sem você autorizar o acesso e ser avisado sobre o backup. Não ficamos com cópias.',
   },
 ];
 
@@ -59,6 +47,9 @@ export default function HomePage() {
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5">
         <Logo />
         <nav aria-label="Principal" className="flex items-center gap-2 sm:gap-6">
+          <a href="#servicos" className="hidden font-medium hover:text-brand sm:inline">
+            Serviços
+          </a>
           <a href="#como-funciona" className="hidden font-medium hover:text-brand sm:inline">
             Como funciona
           </a>
@@ -77,15 +68,15 @@ export default function HomePage() {
                 Suporte de&nbsp;TI com preço combinado antes
               </h1>
               <p className="mt-5 max-w-lg text-lg text-white/90">
-                Descreva o problema e receba propostas de profissionais da equipe Conectaê, em São
-                Paulo e região.
+                Formatação, rede, backup e outros problemas resolvidos pela equipe da Conectaê, em
+                São Paulo e região metropolitana.
               </p>
               <Form
-                action="/cliente/solicitacoes/nova"
+                action="/cliente/pedidos/novo"
                 className="mt-8 rounded-xl bg-white p-3 text-ink sm:flex sm:gap-3"
               >
                 <label htmlFor="titulo" className="sr-only">
-                  Do que você precisa?
+                  O que está acontecendo?
                 </label>
                 <input
                   id="titulo"
@@ -98,52 +89,34 @@ export default function HomePage() {
                   type="submit"
                   className="mt-2 min-h-12 w-full shrink-0 rounded-lg bg-sun px-5 font-bold text-ink hover:bg-[#f5bf1f] sm:mt-0 sm:w-auto"
                 >
-                  Pedir propostas
+                  Pedir orçamento
                 </button>
               </Form>
             </div>
 
             <figure className="rounded-2xl bg-white p-5 text-ink sm:p-6">
               <figcaption className="mb-4">
-                <span className="block font-display text-xl font-bold">
-                  Notebook lento e esquentando
+                <span className="flex items-baseline justify-between gap-4 font-display text-xl font-bold">
+                  Instalação de rede Wi-Fi <span className="whitespace-nowrap">R$ 290,00</span>
                 </span>
-                <span className="text-muted">Exemplo de comparação, com valores fictícios</span>
+                <span className="text-muted">Exemplo de pedido, com dados fictícios</span>
               </figcaption>
-              <ul className="divide-y divide-line">
+              <ol className="space-y-4">
                 {example.map((item) => (
-                  <li key={item.who} className="grid grid-cols-[1fr_auto] gap-x-4 py-4 last:pb-0">
-                    <span className="font-semibold">{item.who}</span>
-                    <span className="text-right font-display text-xl font-bold">{item.price}</span>
-                    <span className="text-muted">{item.scope}</span>
-                    <span className="text-right text-muted">{item.time}</span>
+                  <li key={item.when} className="border-l-2 border-brand pl-4">
+                    <span className="block text-muted">{item.when}</span>
+                    <span className="font-semibold">{item.what}</span>
                   </li>
                 ))}
-              </ul>
+              </ol>
             </figure>
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-5 py-20">
-          <h2 className="text-3xl font-bold tracking-tight">Com o que podemos ajudar</h2>
-          <ul className="mt-8 grid gap-x-10 sm:grid-cols-2">
-            {problems.map((problem) => (
-              <li key={problem.title} className="border-t border-line">
-                <Link
-                  href={{
-                    pathname: '/cliente/solicitacoes/nova',
-                    query: { titulo: problem.title },
-                  }}
-                  className="group block py-5"
-                >
-                  <span className="text-xl font-semibold group-hover:text-brand group-hover:underline">
-                    {problem.title}
-                  </span>
-                  <span className="mt-1 block text-muted">{problem.text}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <section id="servicos" className="mx-auto max-w-6xl px-5 py-20">
+          <h2 className="text-3xl font-bold tracking-tight">Serviços e preços</h2>
+          <p className="mt-2 text-muted">Valores de exemplo, enquanto o catálogo é definido.</p>
+          <CatalogList />
         </section>
 
         <section id="como-funciona" className="bg-mist">
@@ -167,7 +140,7 @@ export default function HomePage() {
         </section>
 
         <section className="mx-auto grid max-w-6xl gap-10 px-5 py-20 lg:grid-cols-[1fr_1.6fr]">
-          <h2 className="text-3xl font-bold tracking-tight">O que vale em toda contratação</h2>
+          <h2 className="text-3xl font-bold tracking-tight">O que vale em todo atendimento</h2>
           <dl className="space-y-8">
             {guarantees.map((item) => (
               <div key={item.title}>
@@ -176,16 +149,6 @@ export default function HomePage() {
               </div>
             ))}
           </dl>
-        </section>
-
-        <section className="mx-auto max-w-6xl px-5 pb-20">
-          <div className="rounded-2xl bg-ink px-6 py-10 text-white sm:px-10">
-            <h2 className="text-2xl font-bold">É profissional de TI?</h2>
-            <p className="mt-2 max-w-xl text-white/85">
-              Por enquanto, os atendimentos são feitos por uma equipe fechada, que entra por
-              convite. Se você recebeu o seu, abra o link para completar o perfil.
-            </p>
-          </div>
         </section>
       </main>
 

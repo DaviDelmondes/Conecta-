@@ -1,28 +1,59 @@
 'use client';
 
 import { formatCents } from '@conectae/shared';
-import { Badge, Empty, List, ListRow, PageHeader, Table } from '@/components/ui';
-import { contractAmounts } from '@/lib/demo/domain';
+import { Badge, Empty, List, ListRow, PageHeader } from '@/components/ui';
+import { currentSchedule, orderAmounts } from '@/lib/demo/domain';
+import type { ServiceOrder } from '@/lib/demo/model';
 import { userName, usePanel } from '@/lib/demo/store';
-import { complaintLabels, formatDate, professionalLabels, requestLabels } from '@/lib/labels';
-import type { ServiceRequestStatus } from '@conectae/shared';
+import { complaintLabels, formatVisit, orderLabels } from '@/lib/labels';
+
+function taskFor(order: ServiceOrder): string | null {
+  if (order.status === 'CANCELLED') return null;
+  if (order.cancellationRequest) return 'Responder pedido de cancelamento';
+  if (order.status === 'REQUESTED') return 'Enviar orçamento';
+  if (order.status === 'PAID') return 'Agendar e atribuir técnico';
+  if (order.status === 'IN_PROGRESS' && order.extraNotices.some((item) => item.status === 'OPEN')) {
+    return 'Avaliar aviso do técnico';
+  }
+  return null;
+}
 
 export default function AdminHome() {
   const { state } = usePanel();
-  const pending = state.professionals.filter((item) => item.status === 'PENDING_REVIEW');
-  const complaints = state.complaints.filter((item) =>
-    ['OPEN', 'UNDER_REVIEW'].includes(item.status),
+  const complaints = state.complaints.filter(
+    (item) => item.status === 'OPEN' || item.status === 'UNDER_REVIEW',
   );
-  const amounts = state.contracts.map((item) => contractAmounts(state, item));
-  const sum = (key: 'netCents' | 'commissionCents') =>
-    amounts.reduce((total, item) => total + item[key], 0);
+  const tasks = state.orders.flatMap((order) => {
+    const title = taskFor(order);
+    return title ? [{ order, title }] : [];
+  });
+  const visits = state.orders
+    .flatMap((order) => {
+      const schedule = currentSchedule(order);
+      return schedule && (order.status === 'SCHEDULED' || order.status === 'IN_PROGRESS')
+        ? [{ order, schedule }]
+        : [];
+    })
+    .sort((a, b) => a.schedule.startsAt.localeCompare(b.schedule.startsAt));
+
+  const received = state.orders.reduce(
+    (total, order) => total + orderAmounts(state, order).netCents,
+    0,
+  );
+  const ratings = state.reviews.map((item) => item.rating);
+  const average = ratings.reduce((total, value) => total + value, 0) / ratings.length;
   const figures: [string, string][] = [
-    ['Volume pago, sem reembolsos', formatCents(sum('netCents'))],
-    ['Comissão sobre esse volume', formatCents(sum('commissionCents'))],
-    ['Contratações', String(state.contracts.length)],
+    ['Recebido, sem reembolsos', formatCents(received)],
+    ['Pedidos', String(state.orders.length)],
     [
-      'Profissionais aprovados',
-      String(state.professionals.filter((item) => item.status === 'APPROVED').length),
+      'Pedidos concluídos',
+      String(state.orders.filter((item) => item.status === 'COMPLETED').length),
+    ],
+    [
+      'Nota média',
+      ratings.length > 0
+        ? average.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+        : 'Sem notas',
     ],
   ];
 
@@ -31,32 +62,48 @@ export default function AdminHome() {
       <PageHeader title="Visão geral" />
       <div className="space-y-10">
         <section>
-          <h2 className="mb-4 text-xl font-semibold">Para decidir agora</h2>
-          {pending.length + complaints.length === 0 ? (
-            <Empty>Nenhum cadastro ou reclamação aguardando a equipe.</Empty>
+          <h2 className="mb-4 text-xl font-semibold">Para resolver agora</h2>
+          {tasks.length + complaints.length === 0 ? (
+            <Empty>Nada esperando a administração.</Empty>
           ) : (
             <List>
               {complaints.map((item) => (
                 <ListRow
                   key={item.id}
                   href={`/admin/reclamacoes/detalhe?id=${item.id}`}
-                  title={`Reclamação: ${item.reason}`}
-                  meta={`${userName(state, item.authorId)}, ${formatDate(item.createdAt)}`}
+                  title="Responder reclamação"
+                  meta={item.reason}
                   aside={<Badge label={complaintLabels[item.status]} />}
                 />
               ))}
-              {pending.map((item) => (
+              {tasks.map(({ order, title }) => (
                 <ListRow
-                  key={item.userId}
-                  href={`/admin/profissionais/detalhe?id=${item.userId}`}
-                  title={`Cadastro: ${userName(state, item.userId)}`}
-                  meta={item.headline}
-                  aside={<Badge label={professionalLabels[item.status]} />}
+                  key={order.id}
+                  href={`/admin/pedidos/detalhe?id=${order.id}`}
+                  title={title}
+                  meta={`${order.title}, ${userName(state, order.clientId)}`}
+                  aside={<Badge label={orderLabels[order.status]} />}
                 />
               ))}
             </List>
           )}
         </section>
+        {visits.length > 0 && (
+          <section>
+            <h2 className="mb-4 text-xl font-semibold">Agenda</h2>
+            <List>
+              {visits.map(({ order, schedule }) => (
+                <ListRow
+                  key={order.id}
+                  href={`/admin/pedidos/detalhe?id=${order.id}`}
+                  title={formatVisit(schedule.startsAt)}
+                  meta={`${order.title}, com ${userName(state, schedule.technicianId)}`}
+                  aside={<Badge label={orderLabels[order.status]} />}
+                />
+              ))}
+            </List>
+          </section>
+        )}
         <section>
           <h2 className="mb-4 text-xl font-semibold">Números da operação</h2>
           <dl className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
@@ -67,17 +114,6 @@ export default function AdminHome() {
               </div>
             ))}
           </dl>
-        </section>
-        <section>
-          <h2 className="mb-4 text-xl font-semibold">Solicitações por situação</h2>
-          <Table head={['Situação', 'Quantidade']}>
-            {(Object.keys(requestLabels) as ServiceRequestStatus[]).map((status) => (
-              <tr key={status}>
-                <td>{requestLabels[status].text}</td>
-                <td>{state.requests.filter((item) => item.status === status).length}</td>
-              </tr>
-            ))}
-          </Table>
         </section>
       </div>
     </>

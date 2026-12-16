@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { Button, Input, PageHeader } from '@/components/ui';
+import { isActiveMember } from '@/lib/demo/domain';
 import { notify, signInAs, useDemo } from '@/lib/demo/store';
-import { professionalLabels, roleLabels } from '@/lib/labels';
+import { roleLabels } from '@/lib/labels';
 import { required, useForm } from '@/lib/use-form';
 
 const homes: Record<Role, string> = {
   CLIENT: '/cliente',
-  PROFESSIONAL: '/profissional',
+  TECHNICIAN: '/tecnico',
   ADMIN: '/admin',
 };
 
@@ -51,12 +52,13 @@ export default function SignInPage() {
 
       <h2 className="mt-12 text-xl font-semibold">Acessos de exemplo</h2>
       <p className="mt-1 text-muted">
-        Para ver os dois lados de uma negociação, abra cada acesso em uma aba.
+        Para acompanhar o mesmo pedido como cliente, administração e técnico, abra cada acesso em
+        uma aba.
       </p>
       <ul className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line">
         {state.users.map((user) => {
-          const status = state.professionals.find((item) => item.userId === user.id)?.status;
-          if (status === 'INVITED') return null;
+          const home = user.roles[0];
+          if (!home || (home !== 'CLIENT' && !isActiveMember(state, user.id))) return null;
           return (
             <li key={user.id}>
               <button
@@ -64,13 +66,12 @@ export default function SignInPage() {
                 className="flex w-full flex-wrap items-center justify-between gap-x-4 px-5 py-3.5 text-left hover:bg-mist"
                 onClick={() => {
                   signInAs(user.id);
-                  router.push(homes[user.role]);
+                  router.push(homes[home]);
                 }}
               >
                 <span className="font-semibold">{user.companyName ?? user.name}</span>
                 <span className="text-muted">
-                  {roleLabels[user.role]}
-                  {status && status !== 'APPROVED' && `, ${professionalLabels[status].text}`}
+                  {user.roles.map((role) => roleLabels[role]).join(' e ')}
                 </span>
               </button>
             </li>

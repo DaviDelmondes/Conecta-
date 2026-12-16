@@ -10,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { PUBLIC_KEY, ROLES_KEY } from './access.decorators.js';
 import type { RequestWithUser } from './authenticated-user.js';
 
-/** Guard global: nega tudo que não tiver `@Public()` ou `@Roles(...)` com o papel do usuário. */
+/** Guard global: nega tudo que não tiver `@Public()` ou `@Roles(...)` com um papel do usuário. */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -28,7 +28,8 @@ export class RolesGuard implements CanActivate {
   private checkRole(context: ExecutionContext, roles: Role[]): boolean {
     const { user } = context.switchToHttp().getRequest<RequestWithUser>();
     if (!user) throw new UnauthorizedException('Entre na sua conta para continuar.');
-    if (!roles.includes(user.role)) throw new ForbiddenException('Acesso negado.');
+    if (!user.roles.some((role) => roles.includes(role)))
+      throw new ForbiddenException('Acesso negado.');
     return true;
   }
 }

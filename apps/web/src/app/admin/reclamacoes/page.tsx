@@ -13,15 +13,18 @@ export default function ComplaintsPage() {
         <Empty>Nenhuma reclamação registrada.</Empty>
       ) : (
         <List>
-          {state.complaints.map((item) => (
-            <ListRow
-              key={item.id}
-              href={`/admin/reclamacoes/detalhe?id=${item.id}`}
-              title={item.reason}
-              meta={`${userName(state, item.authorId)}, ${formatDate(item.createdAt)}`}
-              aside={<Badge label={complaintLabels[item.status]} />}
-            />
-          ))}
+          {state.complaints.map((item) => {
+            const order = state.orders.find((entry) => entry.id === item.orderId);
+            return (
+              <ListRow
+                key={item.id}
+                href={`/admin/reclamacoes/detalhe?id=${item.id}`}
+                title={item.reason}
+                meta={`${userName(state, order?.clientId ?? '')}, pedido ${order?.number}, ${formatDate(item.createdAt)}`}
+                aside={<Badge label={complaintLabels[item.status]} />}
+              />
+            );
+          })}
         </List>
       )}
     </>

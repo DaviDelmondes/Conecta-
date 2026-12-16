@@ -1,503 +1,539 @@
-import type { Contract, DemoState, Payment, ProposalVersion } from './types';
+import { sumCents, type ServiceOrderStatus } from '@conectae/shared';
+import type {
+  CatalogItem,
+  DemoState,
+  LineItem,
+  Payment,
+  Quote,
+  ServiceOrder,
+  ServiceReport,
+} from './model';
 
-/** Pessoas, categorias e percentuais fictícios, só para demonstrar as telas. */
+/** Pessoas, serviços e preços fictícios, só para demonstrar as telas. */
 
-// TODO: percentual real da comissão ainda não definido.
-const EXAMPLE_COMMISSION_BPS = 1_000;
+const home = { street: 'Rua das Acácias, 120, ap. 34', district: 'Pinheiros', city: 'São Paulo' };
+const shop = { street: 'Avenida dos Ipês, 88', district: 'Centro', city: 'Guarulhos' };
 
-const homeAddress = {
-  street: 'Rua das Acácias, 120, ap. 34',
-  district: 'Pinheiros',
-  city: 'São Paulo',
-};
-const shopAddress = { street: 'Avenida dos Ipês, 88', district: 'Centro', city: 'Guarulhos' };
+// TODO: itens e preços reais do catálogo ainda não definidos.
+const catalog: CatalogItem[] = [
+  {
+    id: 'srv-formatacao',
+    name: 'Formatação com cópia dos arquivos',
+    description: 'Cópia dos seus arquivos, sistema reinstalado e programas básicos.',
+    priceCents: 22_000,
+    modes: ['ONSITE'],
+    addons: [
+      { id: 'add-programas', name: 'Instalação de até 6 programas seus', priceCents: 6_000 },
+    ],
+    checklist: [
+      'Conferir com o cliente o que precisa ser copiado',
+      'Copiar os arquivos e testar a cópia',
+      'Reinstalar o sistema',
+      'Devolver os arquivos e apagar a cópia',
+    ],
+    active: true,
+  },
+  {
+    id: 'srv-limpeza',
+    name: 'Limpeza e manutenção de notebook',
+    description: 'Limpeza interna, troca da pasta térmica e revisão geral.',
+    priceCents: 18_000,
+    modes: ['ONSITE'],
+    addons: [],
+    checklist: ['Testar antes de abrir', 'Limpar e trocar a pasta térmica', 'Medir a temperatura'],
+    active: true,
+  },
+  {
+    id: 'srv-rede',
+    name: 'Instalação de rede Wi-Fi',
+    description: 'Instalação e configuração do roteador, com teste de sinal nos ambientes.',
+    priceCents: 29_000,
+    modes: ['ONSITE'],
+    addons: [{ id: 'add-ponto', name: 'Ponto de acesso extra (mão de obra)', priceCents: 9_000 }],
+    checklist: ['Medir o sinal', 'Instalar e configurar', 'Trocar a senha padrão do roteador'],
+    active: true,
+  },
+  {
+    id: 'srv-email',
+    name: 'Configuração de e-mail',
+    description: 'Contas configuradas em até 4 aparelhos.',
+    priceCents: 12_000,
+    modes: ['REMOTE', 'ONSITE'],
+    addons: [{ id: 'add-mensagens', name: 'Trazer mensagens antigas', priceCents: 8_000 }],
+    checklist: ['Configurar as contas', 'Testar envio e recebimento'],
+    active: true,
+  },
+  {
+    id: 'srv-backup',
+    name: 'Backup automático',
+    description: 'Cópia automática em nuvem ou disco externo, com teste de restauração.',
+    priceCents: 18_000,
+    modes: ['REMOTE', 'ONSITE'],
+    addons: [],
+    checklist: ['Escolher as pastas com o cliente', 'Configurar', 'Testar a restauração'],
+    active: true,
+  },
+];
 
-const version = (
-  number: number,
-  author: ProposalVersion['author'],
-  priceCents: number,
-  leadTimeDays: number,
-  scope: string,
-  createdAt: string,
-): ProposalVersion => ({ number, author, priceCents, leadTimeDays, scope, createdAt });
+type Step = [status: ServiceOrderStatus, at: string, text: string];
 
-const contract = (
-  data: Pick<
-    Contract,
-    'id' | 'requestId' | 'proposalId' | 'clientId' | 'professionalId' | 'status' | 'events'
-  > & { scope: string; priceCents: number; leadTimeDays: number; acceptedAt: string },
-  priceChanges: Contract['priceChanges'] = [],
-): Contract => {
-  const { scope, priceCents, leadTimeDays, acceptedAt, ...rest } = data;
+interface OrderSeed {
+  number: number;
+  clientId: string;
+  itemId?: string;
+  title?: string;
+  description: string;
+  mode?: ServiceOrder['mode'];
+  photos?: string[];
+  preferredTimes: string;
+  createdAt: string;
+  steps: Step[];
+  quoted?: { items: LineItem[]; scope: string; acceptedAt: string };
+  visit?: { technicianId: string; startsAt: string; createdAt: string };
+  checklistDone?: number;
+  report?: ServiceReport;
+  extraNotices?: ServiceOrder['extraNotices'];
+}
+
+function order(data: OrderSeed): ServiceOrder {
+  const item = catalog.find((entry) => entry.id === data.itemId);
+  const mode = data.mode ?? 'ONSITE';
+  const address = data.clientId === 'cli-ana' ? home : shop;
+  const accepted = item
+    ? {
+        items: [{ name: item.name, priceCents: item.priceCents }],
+        scope: item.description,
+        acceptedAt: data.createdAt,
+      }
+    : data.quoted;
   return {
-    ...rest,
-    snapshot: {
-      scope,
-      priceCents,
-      leadTimeDays,
-      commissionBps: EXAMPLE_COMMISSION_BPS,
-      proposalVersion: 1,
-      acceptedAt,
-    },
-    accessAuthorization: { grantedAt: acceptedAt, backupWarningAccepted: true },
-    priceChanges,
+    id: `ped-${data.number}`,
+    number: data.number,
+    clientId: data.clientId,
+    kind: item ? 'CATALOG' : 'DIAGNOSIS',
+    title: item?.name ?? data.title ?? '',
+    description: data.description,
+    mode,
+    address: mode === 'ONSITE' ? address : null,
+    photos: data.photos ?? [],
+    preferredTimes: data.preferredTimes,
+    authorization: { accessGrantedAt: data.createdAt, backupNoticeAcceptedAt: data.createdAt },
+    status: data.steps.at(-1)?.[0] ?? 'REQUESTED',
+    snapshot: accepted ? { ...accepted, totalCents: sumCents(accepted.items) } : null,
+    schedules: data.visit ? [{ id: `age-${data.number}`, ...data.visit }] : [],
+    checklist: (item?.checklist ?? []).map((text, index) => ({
+      text,
+      done: index < (data.checklistDone ?? 0),
+    })),
+    extraNotices: data.extraNotices ?? [],
+    reports: data.report ? [data.report] : [],
+    cancellationRequest: null,
+    history: [
+      { at: data.createdAt, text: 'Pedido criado, com acesso e aviso de backup autorizados' },
+      ...data.steps.map(([, at, text]) => ({ at, text })),
+    ],
+    createdAt: data.createdAt,
   };
-};
+}
 
-const paid = (id: string, contractId: string, amountCents: number, createdAt: string): Payment => ({
-  id,
-  contractId,
+const payment = (
+  number: number,
+  amountCents: number,
+  createdAt: string,
+  status: Payment['status'] = 'APPROVED',
+): Payment => ({
+  id: `pag-${number}`,
+  orderId: `ped-${number}`,
   kind: 'INITIAL',
   amountCents,
   refundedCents: 0,
-  status: 'APPROVED',
+  method: status === 'APPROVED' ? 'PIX' : null,
+  status,
   createdAt,
 });
 
-const ACCEPTED = 'Proposta aceita e acesso autorizado pelo cliente';
-const DELIVERED = 'Serviço entregue, aguardando confirmação do cliente';
+const quote = (
+  data: Pick<Quote, 'id' | 'orderId' | 'kind' | 'items' | 'scope' | 'status' | 'createdAt'>,
+): Quote => ({ ...data, totalCents: sumCents(data.items) });
+
+const PRICE = 'Preço do catálogo aceito';
+const PAID = 'Pagamento aprovado';
+const STARTED = 'Atendimento iniciado';
+const FINISHED = 'Atendimento encerrado, aguardando confirmação do cliente';
+const CONFIRMED = 'Conclusão confirmada pelo cliente';
+
+const powerSupply = [
+  { name: 'Diagnóstico', priceCents: 9_000 },
+  { name: 'Troca da fonte, com peça', priceCents: 32_000 },
+];
 
 export const seed: DemoState = {
-  globalCommissionBps: EXAMPLE_COMMISSION_BPS,
   users: [
     {
       id: 'cli-ana',
-      role: 'CLIENT',
+      roles: ['CLIENT'],
       name: 'Ana Ribeiro',
       email: 'ana@exemplo.com',
       personType: 'INDIVIDUAL',
     },
     {
       id: 'cli-aurora',
-      role: 'CLIENT',
+      roles: ['CLIENT'],
       name: 'Marcos Teles',
       email: 'marcos@exemplo.com',
       personType: 'COMPANY',
       companyName: 'Padaria Aurora',
     },
     {
-      id: 'pro-rafael',
-      role: 'PROFESSIONAL',
+      id: 'eq-bruna',
+      roles: ['ADMIN', 'TECHNICIAN'],
+      name: 'Bruna Sales',
+      email: 'bruna@exemplo.com',
+      personType: 'INDIVIDUAL',
+    },
+    {
+      id: 'eq-rafael',
+      roles: ['TECHNICIAN'],
       name: 'Rafael Lima',
       email: 'rafael@exemplo.com',
       personType: 'INDIVIDUAL',
     },
     {
-      id: 'pro-joana',
-      role: 'PROFESSIONAL',
+      id: 'eq-joana',
+      roles: ['TECHNICIAN'],
       name: 'Joana Prado',
       email: 'joana@exemplo.com',
       personType: 'INDIVIDUAL',
     },
     {
-      id: 'pro-diego',
-      role: 'PROFESSIONAL',
-      name: 'Diego Sato',
-      email: 'diego@exemplo.com',
-      personType: 'COMPANY',
-      companyName: 'Sato Redes',
-    },
-    {
-      id: 'pro-camila',
-      role: 'PROFESSIONAL',
-      name: 'Camila Nunes',
-      email: 'camila@exemplo.com',
-      personType: 'INDIVIDUAL',
-    },
-    {
-      id: 'pro-igor',
-      role: 'PROFESSIONAL',
+      id: 'eq-igor',
+      roles: ['TECHNICIAN'],
       name: 'Igor Matos',
       email: 'igor@exemplo.com',
       personType: 'INDIVIDUAL',
     },
-    {
-      id: 'adm-1',
-      role: 'ADMIN',
-      name: 'Equipe Conectaê',
-      email: 'admin@exemplo.com',
-      personType: 'INDIVIDUAL',
-    },
   ],
-  professionals: [
+  team: [
     {
-      userId: 'pro-rafael',
-      headline: 'Manutenção de notebooks e desktops',
-      bio: 'Atendo casas e pequenos escritórios. Explico o que foi feito e entrego as peças trocadas.',
-      city: 'São Paulo',
-      categoryIds: ['cat-ti'],
-      status: 'APPROVED',
-      documents: ['identidade.pdf', 'comprovante-residencia.pdf'],
+      userId: 'eq-bruna',
+      status: 'ACTIVE',
+      inviteToken: null,
+      createdAt: '2026-11-03T12:00:00.000Z',
     },
     {
-      userId: 'pro-joana',
-      headline: 'Suporte, backup e recuperação de dados',
-      bio: 'Começo sempre pelo backup. Atendimento remoto no mesmo dia quando possível.',
-      city: 'Osasco',
-      categoryIds: ['cat-ti'],
-      status: 'APPROVED',
-      documents: ['identidade.pdf', 'certificado-tecnico.pdf'],
+      userId: 'eq-rafael',
+      status: 'ACTIVE',
+      inviteToken: null,
+      createdAt: '2026-11-04T12:00:00.000Z',
     },
     {
-      userId: 'pro-diego',
-      headline: 'Redes e Wi-Fi para comércio',
-      bio: 'Projeto, cabeamento e configuração de rede para lojas, clínicas e escritórios.',
-      city: 'Guarulhos',
-      categoryIds: ['cat-ti'],
-      status: 'APPROVED',
-      documents: ['contrato-social.pdf', 'identidade.pdf'],
+      userId: 'eq-joana',
+      status: 'ACTIVE',
+      inviteToken: null,
+      createdAt: '2026-11-04T12:30:00.000Z',
     },
     {
-      userId: 'pro-camila',
-      headline: 'Suporte técnico para pequenas empresas',
-      bio: 'Experiência com implantação de e-mail corporativo e atendimento a usuários.',
-      city: 'Santo André',
-      categoryIds: ['cat-ti'],
-      status: 'PENDING_REVIEW',
-      documents: ['identidade.pdf', 'comprovante-residencia.pdf'],
-    },
-    {
-      userId: 'pro-igor',
-      headline: '',
-      bio: '',
-      city: '',
-      categoryIds: [],
+      userId: 'eq-igor',
       status: 'INVITED',
-      documents: [],
+      inviteToken: 'convite-exemplo',
+      createdAt: '2026-12-14T13:00:00.000Z',
     },
   ],
-  invites: [
-    {
-      id: 'inv-igor',
-      token: 'convite-exemplo',
-      name: 'Igor Matos',
-      email: 'igor@exemplo.com',
-      userId: 'pro-igor',
-      status: 'SENT',
-      createdAt: '2026-12-14T13:00:00Z',
-    },
-  ],
-  // Fase 1: só TI. TODO: subcategorias de TI do lançamento ainda não definidas.
-  categories: [
-    {
-      id: 'cat-ti',
-      name: 'Tecnologia / suporte de TI',
-      description: 'Computadores, redes, programas e backup',
-      active: true,
-      commissionBps: null,
-    },
-  ],
-  requests: [
-    {
-      id: 'sol-email',
+  catalog,
+  orders: [
+    order({
+      number: 1011,
       clientId: 'cli-aurora',
-      title: 'Configurar e-mail em quatro computadores',
+      title: 'Impressora de cupom parou de imprimir',
       description:
-        'Trocamos de provedor e precisamos configurar as contas e trazer as mensagens antigas.',
-      categoryId: 'cat-ti',
+        'Liga e puxa o papel, mas sai em branco. Começou ontem depois de uma queda de luz.',
+      photos: ['impressora.jpg'],
+      preferredTimes: 'Qualquer dia antes das 11h',
+      createdAt: '2026-12-16T13:10:00.000Z',
+      steps: [],
+    }),
+    order({
+      number: 1010,
+      clientId: 'cli-ana',
+      itemId: 'srv-limpeza',
+      description: 'Notebook de 2021, esquenta e faz barulho.',
+      preferredTimes: 'Sábado de manhã',
+      createdAt: '2026-12-16T12:00:00.000Z',
+      steps: [['AWAITING_PAYMENT', '2026-12-16T12:00:00.000Z', PRICE]],
+    }),
+    order({
+      number: 1009,
+      clientId: 'cli-ana',
+      title: 'Computador liga, mas a tela fica preta',
+      description: 'A luz acende e a ventoinha gira, mas não aparece nada. Já troquei o cabo.',
+      photos: ['tela-preta.jpg'],
+      preferredTimes: 'Dias úteis depois das 18h',
+      createdAt: '2026-12-15T11:00:00.000Z',
+      steps: [['QUOTE_SENT', '2026-12-15T14:20:00.000Z', 'Orçamento de R$ 260,00 enviado']],
+    }),
+    order({
+      number: 1008,
+      clientId: 'cli-aurora',
+      itemId: 'srv-email',
       mode: 'REMOTE',
-      address: shopAddress,
-      attachments: ['lista-de-contas.pdf'],
-      status: 'OPEN',
-      createdAt: '2026-12-15T19:40:00Z',
-    },
-    {
-      id: 'sol-wifi',
+      description: 'Trocamos de provedor. São três computadores e um celular.',
+      preferredTimes: 'Segunda ou terça, à tarde',
+      createdAt: '2026-12-15T17:00:00.000Z',
+      steps: [
+        ['AWAITING_PAYMENT', '2026-12-15T17:00:00.000Z', PRICE],
+        ['PAID', '2026-12-15T17:06:00.000Z', PAID],
+      ],
+    }),
+    order({
+      number: 1007,
       clientId: 'cli-aurora',
-      title: 'Wi-Fi não chega ao fundo da loja',
-      description:
-        'O sinal cai perto do balcão dos fundos e a maquininha de cartão perde a conexão. São cerca de 90 m² em um andar.',
-      categoryId: 'cat-ti',
-      mode: 'ONSITE',
-      address: shopAddress,
-      attachments: [],
-      status: 'OPEN',
-      createdAt: '2026-12-15T17:05:00Z',
-    },
-    {
-      id: 'sol-notebook',
+      itemId: 'srv-rede',
+      description: 'O sinal cai perto do balcão dos fundos. São cerca de 90 m² em um andar.',
+      preferredTimes: 'Depois das 14h',
+      createdAt: '2026-12-14T15:00:00.000Z',
+      steps: [
+        ['AWAITING_PAYMENT', '2026-12-14T15:00:00.000Z', PRICE],
+        ['PAID', '2026-12-14T15:08:00.000Z', PAID],
+        ['SCHEDULED', '2026-12-14T18:00:00.000Z', 'Agendado, com Joana Prado'],
+      ],
+      visit: {
+        technicianId: 'eq-joana',
+        startsAt: '2026-12-18T17:00:00.000Z',
+        createdAt: '2026-12-14T18:00:00.000Z',
+      },
+    }),
+    order({
+      number: 1006,
       clientId: 'cli-ana',
-      title: 'Notebook muito lento e esquentando',
+      itemId: 'srv-formatacao',
       description:
-        'Meu notebook demora uns dez minutos para abrir e esquenta bastante. Uso para trabalhar, então preciso dos arquivos intactos.',
-      categoryId: 'cat-ti',
-      mode: 'ONSITE',
-      address: homeAddress,
-      attachments: ['foto-notebook.jpg'],
-      status: 'NEGOTIATING',
-      createdAt: '2026-12-14T12:20:00Z',
-    },
-    {
-      id: 'sol-formatacao',
-      clientId: 'cli-ana',
-      title: 'Formatar computador e reinstalar programas',
-      description: 'Computador de mesa com erros constantes. Já tenho as licenças dos programas.',
-      categoryId: 'cat-ti',
-      mode: 'ONSITE',
-      address: homeAddress,
-      attachments: [],
-      status: 'CONTRACTED',
-      createdAt: '2026-12-09T11:00:00Z',
-    },
-    {
-      id: 'sol-caixa',
+        'Computador de mesa com erros constantes. Preciso das pastas Documentos e Fotos.',
+      preferredTimes: 'Quarta o dia todo',
+      createdAt: '2026-12-11T12:00:00.000Z',
+      steps: [
+        ['AWAITING_PAYMENT', '2026-12-11T12:00:00.000Z', PRICE],
+        ['PAID', '2026-12-11T12:05:00.000Z', PAID],
+        ['SCHEDULED', '2026-12-11T16:00:00.000Z', 'Agendado, com Rafael Lima'],
+        ['IN_PROGRESS', '2026-12-16T13:00:00.000Z', STARTED],
+        ['IN_PROGRESS', '2026-12-16T14:30:00.000Z', 'Orçamento complementar de R$ 380,00 enviado'],
+      ],
+      visit: {
+        technicianId: 'eq-rafael',
+        startsAt: '2026-12-16T13:00:00.000Z',
+        createdAt: '2026-12-11T16:00:00.000Z',
+      },
+      checklistDone: 2,
+      extraNotices: [
+        {
+          id: 'avi-1',
+          text: 'O disco está com defeito e não aguenta a reinstalação. Precisa trocar por um SSD.',
+          status: 'QUOTED',
+          createdAt: '2026-12-16T14:10:00.000Z',
+        },
+      ],
+    }),
+    order({
+      number: 1005,
+      clientId: 'cli-aurora',
+      itemId: 'srv-backup',
+      mode: 'REMOTE',
+      description: 'Planilhas do caixa e notas fiscais.',
+      preferredTimes: 'Manhãs',
+      createdAt: '2026-12-10T12:00:00.000Z',
+      steps: [
+        ['AWAITING_PAYMENT', '2026-12-10T12:00:00.000Z', PRICE],
+        ['PAID', '2026-12-10T12:03:00.000Z', PAID],
+        ['SCHEDULED', '2026-12-10T14:00:00.000Z', 'Agendado, com Bruna Sales'],
+        ['IN_PROGRESS', '2026-12-15T12:00:00.000Z', STARTED],
+        ['AWAITING_CONFIRMATION', '2026-12-15T13:10:00.000Z', FINISHED],
+      ],
+      visit: {
+        technicianId: 'eq-bruna',
+        startsAt: '2026-12-15T12:00:00.000Z',
+        createdAt: '2026-12-10T14:00:00.000Z',
+      },
+      checklistDone: 3,
+      report: {
+        technicianId: 'eq-bruna',
+        summary:
+          'Backup diário configurado às 22h para as pastas Caixa e Notas. Restauração testada.',
+        recommendations: 'Deixar o computador ligado até as 22h30.',
+        photos: [],
+        createdAt: '2026-12-15T13:10:00.000Z',
+      },
+    }),
+    order({
+      number: 1004,
       clientId: 'cli-aurora',
       title: 'Computador do caixa desliga sozinho',
       description: 'Desliga no meio do expediente, duas ou três vezes por dia.',
-      categoryId: 'cat-ti',
-      mode: 'ONSITE',
-      address: shopAddress,
-      attachments: [],
-      status: 'CONTRACTED',
-      createdAt: '2026-12-03T11:00:00Z',
-    },
-    {
-      id: 'sol-backup',
-      clientId: 'cli-ana',
-      title: 'Backup automático das fotos da família',
-      description: 'Quero uma cópia automática das fotos que hoje estão só no computador.',
-      categoryId: 'cat-ti',
-      mode: 'REMOTE',
-      address: homeAddress,
-      attachments: [],
-      status: 'CONTRACTED',
-      createdAt: '2026-11-20T11:00:00Z',
-    },
-  ],
-  proposals: [
-    {
-      id: 'prop-rafael',
-      requestId: 'sol-notebook',
-      professionalId: 'pro-rafael',
-      status: 'SENT',
-      versions: [
-        version(
-          1,
-          'PROFESSIONAL',
-          28_000,
-          2,
-          'Limpeza interna, troca da pasta térmica e revisão do sistema. Peças não incluídas.',
-          '2026-12-14T15:10:00Z',
-        ),
+      preferredTimes: 'Antes das 8h',
+      createdAt: '2026-12-02T12:00:00.000Z',
+      steps: [
+        ['QUOTE_SENT', '2026-12-02T15:00:00.000Z', 'Orçamento de R$ 410,00 enviado'],
+        ['AWAITING_PAYMENT', '2026-12-03T12:00:00.000Z', 'Orçamento aprovado'],
+        ['PAID', '2026-12-03T12:04:00.000Z', PAID],
+        ['SCHEDULED', '2026-12-03T14:00:00.000Z', 'Agendado, com Rafael Lima'],
+        ['IN_PROGRESS', '2026-12-05T10:30:00.000Z', STARTED],
+        ['AWAITING_CONFIRMATION', '2026-12-05T12:00:00.000Z', FINISHED],
+        ['COMPLETED', '2026-12-05T13:00:00.000Z', CONFIRMED],
+        ['DISPUTED', '2026-12-08T14:30:00.000Z', 'Reclamação aberta'],
       ],
-    },
-    {
-      id: 'prop-joana',
-      requestId: 'sol-notebook',
-      professionalId: 'pro-joana',
-      status: 'COUNTERED',
-      versions: [
-        version(
-          1,
-          'PROFESSIONAL',
-          36_000,
-          1,
-          'Backup completo antes de mexer, limpeza interna, pasta térmica e otimização.',
-          '2026-12-14T16:30:00Z',
-        ),
-        version(
-          2,
-          'CLIENT',
-          32_000,
-          2,
-          'Backup completo antes de mexer, limpeza interna, pasta térmica e otimização.',
-          '2026-12-15T12:15:00Z',
-        ),
-        version(
-          3,
-          'PROFESSIONAL',
-          33_000,
-          2,
-          'Backup completo antes de mexer, limpeza interna, pasta térmica e otimização. Revisão remota após 7 dias.',
-          '2026-12-15T13:02:00Z',
-        ),
-      ],
-    },
-    {
-      id: 'prop-diego',
-      requestId: 'sol-notebook',
-      professionalId: 'pro-diego',
-      status: 'SENT',
-      versions: [
-        version(
-          1,
-          'PROFESSIONAL',
-          24_000,
-          4,
-          'Limpeza interna e diagnóstico. Retirada e entrega no endereço.',
-          '2026-12-15T12:45:00Z',
-        ),
-      ],
-    },
-    {
-      id: 'prop-formatacao',
-      requestId: 'sol-formatacao',
-      professionalId: 'pro-rafael',
-      status: 'ACCEPTED',
-      versions: [
-        version(
-          1,
-          'PROFESSIONAL',
-          22_000,
-          2,
-          'Cópia dos arquivos, formatação, reinstalação do sistema e de até seis programas.',
-          '2026-12-09T14:00:00Z',
-        ),
-      ],
-    },
-    {
-      id: 'prop-caixa',
-      requestId: 'sol-caixa',
-      professionalId: 'pro-rafael',
-      status: 'ACCEPTED',
-      versions: [
-        version(
-          1,
-          'PROFESSIONAL',
-          41_000,
-          2,
-          'Diagnóstico e troca da fonte de alimentação, com peça inclusa.',
-          '2026-12-03T14:00:00Z',
-        ),
-      ],
-    },
-    {
-      id: 'prop-backup',
-      requestId: 'sol-backup',
-      professionalId: 'pro-joana',
-      status: 'ACCEPTED',
-      versions: [
-        version(
-          1,
-          'PROFESSIONAL',
-          18_000,
-          1,
-          'Configuração de backup automático em nuvem e em disco externo, com teste.',
-          '2026-11-20T13:00:00Z',
-        ),
-      ],
-    },
-  ],
-  messages: [
-    {
-      id: 'msg-1',
-      proposalId: 'prop-joana',
-      authorId: 'cli-ana',
-      text: 'Oi! O backup inclui os arquivos da área de trabalho?',
-      createdAt: '2026-12-15T12:10:00Z',
-    },
-    {
-      id: 'msg-2',
-      proposalId: 'prop-joana',
-      authorId: 'pro-joana',
-      text: 'Inclui, sim. Copio tudo antes de abrir o notebook e você confere comigo.',
-      createdAt: '2026-12-15T12:58:00Z',
-    },
-  ],
-  contracts: [
-    contract(
-      {
-        id: 'con-formatacao',
-        requestId: 'sol-formatacao',
-        proposalId: 'prop-formatacao',
-        clientId: 'cli-ana',
-        professionalId: 'pro-rafael',
-        status: 'IN_PROGRESS',
-        scope: 'Cópia dos arquivos, formatação, reinstalação do sistema e de até seis programas.',
-        priceCents: 22_000,
-        leadTimeDays: 2,
-        acceptedAt: '2026-12-10T13:00:00Z',
-        events: [
-          { at: '2026-12-10T13:00:00Z', text: ACCEPTED },
-          { at: '2026-12-10T13:06:00Z', text: 'Pagamento aprovado' },
-          { at: '2026-12-15T13:00:00Z', text: 'Serviço iniciado' },
-        ],
+      quoted: {
+        items: powerSupply,
+        scope: 'Diagnóstico e troca da fonte de alimentação, com peça inclusa.',
+        acceptedAt: '2026-12-03T12:00:00.000Z',
       },
-      [
-        {
-          id: 'extra-1',
-          extraCents: 15_000,
-          reason: 'O disco está com defeito. Valor da troca por um SSD de 480 GB.',
-          status: 'PENDING',
-          createdAt: '2026-12-15T18:20:00Z',
-        },
-      ],
-    ),
-    contract({
-      id: 'con-caixa',
-      requestId: 'sol-caixa',
-      proposalId: 'prop-caixa',
-      clientId: 'cli-aurora',
-      professionalId: 'pro-rafael',
-      status: 'DISPUTED',
-      scope: 'Diagnóstico e troca da fonte de alimentação, com peça inclusa.',
-      priceCents: 41_000,
-      leadTimeDays: 2,
-      acceptedAt: '2026-12-04T13:00:00Z',
-      events: [
-        { at: '2026-12-04T13:00:00Z', text: ACCEPTED },
-        { at: '2026-12-04T13:05:00Z', text: 'Pagamento aprovado' },
-        { at: '2026-12-05T13:00:00Z', text: 'Serviço iniciado' },
-        { at: '2026-12-05T17:00:00Z', text: DELIVERED },
-        { at: '2026-12-08T14:30:00Z', text: 'Reclamação aberta pelo cliente' },
+      visit: {
+        technicianId: 'eq-rafael',
+        startsAt: '2026-12-05T10:30:00.000Z',
+        createdAt: '2026-12-03T14:00:00.000Z',
+      },
+      report: {
+        technicianId: 'eq-rafael',
+        summary:
+          'Fonte com defeito trocada por uma de 500 W. Ficou ligado por uma hora sem falhas.',
+        recommendations: 'Usar um filtro de linha.',
+        photos: ['fonte-nova.jpg'],
+        createdAt: '2026-12-05T12:00:00.000Z',
+      },
+    }),
+    order({
+      number: 1003,
+      clientId: 'cli-ana',
+      title: 'Recuperar fotos de um HD antigo',
+      description: 'O HD faz um clique e não aparece no computador.',
+      preferredTimes: 'Sem preferência',
+      createdAt: '2026-11-25T12:00:00.000Z',
+      steps: [
+        ['QUOTE_SENT', '2026-11-25T18:00:00.000Z', 'Orçamento de R$ 900,00 enviado'],
+        ['QUOTE_DECLINED', '2026-11-26T12:00:00.000Z', 'Orçamento recusado'],
       ],
     }),
-    contract({
-      id: 'con-backup',
-      requestId: 'sol-backup',
-      proposalId: 'prop-backup',
-      clientId: 'cli-ana',
-      professionalId: 'pro-joana',
-      status: 'COMPLETED',
-      scope: 'Configuração de backup automático em nuvem e em disco externo, com teste.',
-      priceCents: 18_000,
-      leadTimeDays: 1,
-      acceptedAt: '2026-11-21T13:00:00Z',
-      events: [
-        { at: '2026-11-21T13:00:00Z', text: ACCEPTED },
-        { at: '2026-11-21T13:04:00Z', text: 'Pagamento aprovado' },
-        { at: '2026-11-21T14:00:00Z', text: 'Serviço iniciado' },
-        { at: '2026-11-21T16:30:00Z', text: DELIVERED },
-        { at: '2026-11-21T18:00:00Z', text: 'Conclusão confirmada pelo cliente' },
+    order({
+      number: 1002,
+      clientId: 'cli-aurora',
+      itemId: 'srv-limpeza',
+      description: 'Notebook do escritório.',
+      preferredTimes: 'Qualquer horário',
+      createdAt: '2026-11-24T12:00:00.000Z',
+      steps: [
+        ['AWAITING_PAYMENT', '2026-11-24T12:00:00.000Z', PRICE],
+        ['CANCELLED', '2026-11-24T15:00:00.000Z', 'Cancelado pelo cliente'],
       ],
+    }),
+    order({
+      number: 1001,
+      clientId: 'cli-ana',
+      itemId: 'srv-backup',
+      mode: 'REMOTE',
+      description: 'Fotos da família que estão só no computador.',
+      preferredTimes: 'Noites',
+      createdAt: '2026-11-20T12:00:00.000Z',
+      steps: [
+        ['AWAITING_PAYMENT', '2026-11-20T12:00:00.000Z', PRICE],
+        ['PAID', '2026-11-20T12:04:00.000Z', PAID],
+        ['SCHEDULED', '2026-11-20T14:00:00.000Z', 'Agendado, com Joana Prado'],
+        ['IN_PROGRESS', '2026-11-21T21:00:00.000Z', STARTED],
+        ['AWAITING_CONFIRMATION', '2026-11-21T22:15:00.000Z', FINISHED],
+        ['COMPLETED', '2026-11-21T22:40:00.000Z', CONFIRMED],
+      ],
+      visit: {
+        technicianId: 'eq-joana',
+        startsAt: '2026-11-21T21:00:00.000Z',
+        createdAt: '2026-11-20T14:00:00.000Z',
+      },
+      checklistDone: 3,
+      report: {
+        technicianId: 'eq-joana',
+        summary: 'Cópia automática das fotos para a nuvem. Restauração testada com uma pasta.',
+        recommendations: 'Conferir o espaço da nuvem a cada seis meses.',
+        photos: [],
+        createdAt: '2026-11-21T22:15:00.000Z',
+      },
+    }),
+  ],
+  quotes: [
+    quote({
+      id: 'orc-1006',
+      orderId: 'ped-1006',
+      kind: 'ADDITIONAL',
+      items: [{ name: 'SSD de 480 GB, com instalação', priceCents: 38_000 }],
+      scope: 'Troca do disco com defeito por um SSD novo, antes de reinstalar o sistema.',
+      status: 'SENT',
+      createdAt: '2026-12-16T14:30:00.000Z',
+    }),
+    quote({
+      id: 'orc-1009',
+      orderId: 'ped-1009',
+      kind: 'INITIAL',
+      items: [
+        { name: 'Visita e diagnóstico', priceCents: 9_000 },
+        { name: 'Limpeza e reencaixe das peças', priceCents: 17_000 },
+      ],
+      scope: 'Visita, testes de memória e vídeo, limpeza e reencaixe. Peças novas não incluídas.',
+      status: 'SENT',
+      createdAt: '2026-12-15T14:20:00.000Z',
+    }),
+    quote({
+      id: 'orc-1004',
+      orderId: 'ped-1004',
+      kind: 'INITIAL',
+      items: powerSupply,
+      scope: 'Diagnóstico e troca da fonte de alimentação, com peça inclusa.',
+      status: 'APPROVED',
+      createdAt: '2026-12-02T15:00:00.000Z',
+    }),
+    quote({
+      id: 'orc-1003',
+      orderId: 'ped-1003',
+      kind: 'INITIAL',
+      items: [{ name: 'Tentativa de recuperação do HD', priceCents: 90_000 }],
+      scope: 'Recuperação em bancada, sem garantia de resultado.',
+      status: 'DECLINED',
+      createdAt: '2026-11-25T18:00:00.000Z',
     }),
   ],
   payments: [
-    paid('pag-formatacao', 'con-formatacao', 22_000, '2026-12-10T13:06:00Z'),
-    paid('pag-caixa', 'con-caixa', 41_000, '2026-12-04T13:05:00Z'),
-    paid('pag-backup', 'con-backup', 18_000, '2026-11-21T13:04:00Z'),
+    payment(1010, 18_000, '2026-12-16T12:00:00.000Z', 'PENDING'),
+    payment(1008, 12_000, '2026-12-15T17:06:00.000Z'),
+    payment(1007, 29_000, '2026-12-14T15:08:00.000Z'),
+    payment(1006, 22_000, '2026-12-11T12:05:00.000Z'),
+    payment(1005, 18_000, '2026-12-10T12:03:00.000Z'),
+    payment(1004, 41_000, '2026-12-03T12:04:00.000Z'),
+    payment(1002, 18_000, '2026-11-24T12:00:00.000Z', 'DECLINED'),
+    payment(1001, 18_000, '2026-11-20T12:04:00.000Z'),
   ],
   reviews: [
     {
-      id: 'ava-1',
-      contractId: 'con-backup',
-      authorId: 'cli-ana',
-      targetId: 'pro-joana',
+      id: 'ava-1001',
+      orderId: 'ped-1001',
       rating: 5,
-      comment: 'Explicou cada passo e testou a restauração comigo.',
-      createdAt: '2026-11-21T18:10:00Z',
+      comment: 'Explicaram cada passo e testaram a restauração comigo.',
+      createdAt: '2026-11-21T22:50:00.000Z',
     },
   ],
   complaints: [
     {
-      id: 'rec-caixa',
-      contractId: 'con-caixa',
-      authorId: 'cli-aurora',
+      id: 'rec-1004',
+      orderId: 'ped-1004',
       reason: 'O problema voltou',
       description: 'Três dias depois da troca da fonte, o computador voltou a desligar sozinho.',
       status: 'OPEN',
-      createdAt: '2026-12-08T14:30:00Z',
+      previousStatus: 'COMPLETED',
+      resolution: null,
+      createdAt: '2026-12-08T14:30:00.000Z',
     },
   ],
   audit: [
     {
       id: 'aud-1',
-      authorId: 'adm-1',
-      action: 'Convite criado',
-      target: 'Igor Matos',
+      authorId: 'eq-bruna',
+      action: 'Orçamento complementar enviado',
+      target: 'Pedido 1006',
       before: '—',
-      after: 'Convite enviado',
-      createdAt: '2026-12-14T13:00:00Z',
+      after: 'R$ 380,00',
+      createdAt: '2026-12-16T14:30:00.000Z',
     },
   ],
 };

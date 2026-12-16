@@ -3,10 +3,12 @@
 import { formatCents } from '@conectae/shared';
 import { useState } from 'react';
 import { z } from 'zod';
+import { History, Reports } from '@/components/order-parts';
 import { useQuery } from '@/lib/use-query';
 import {
   Badge,
   Button,
+  ButtonLink,
   Choice,
   Empty,
   Facts,
@@ -17,27 +19,29 @@ import {
   Textarea,
 } from '@/components/ui';
 import {
-  contractAmounts,
+  currentSchedule,
+  orderAmounts,
   resolveComplaint,
   startComplaintReview,
   type ComplaintOutcome,
 } from '@/lib/demo/domain';
 import { run, userName, usePanel } from '@/lib/demo/store';
-import { complaintLabels, contractLabels, formatDateTime } from '@/lib/labels';
+import { complaintLabels, formatDateTime, orderLabels } from '@/lib/labels';
 import { money, required, useForm } from '@/lib/use-form';
 
 const outcomes: Record<ComplaintOutcome, string> = {
-  RESUME: 'Profissional refaz ou completa o serviço',
+  REDO: 'Refazer ou completar o serviço',
+  CLOSE: 'Encerrar sem reembolso',
   PARTIAL_REFUND: 'Reembolso parcial e encerramento',
   FULL_REFUND: 'Reembolso total e cancelamento',
-  REJECT: 'Reclamação não procedente, serviço continua',
+  REJECT: 'Reclamação não procedente',
 };
 
 function DecisionForm({ complaintId, netCents }: { complaintId: string; netCents: number }) {
-  const [outcome, setOutcome] = useState<ComplaintOutcome>('RESUME');
+  const [outcome, setOutcome] = useState<ComplaintOutcome>('REDO');
   const { errors, formProps } = useForm(
     z.object({
-      outcome: z.enum(['RESUME', 'PARTIAL_REFUND', 'FULL_REFUND', 'REJECT']),
+      outcome: z.enum(['REDO', 'CLOSE', 'PARTIAL_REFUND', 'FULL_REFUND', 'REJECT']),
       refundCents: money.optional(),
       resolution: required('Explique a decisão.'),
     }),
@@ -79,7 +83,7 @@ function DecisionForm({ complaintId, netCents }: { complaintId: string; netCents
           label="Explicação"
           name="resolution"
           error={errors.resolution}
-          hint="Cliente e profissional verão este texto."
+          hint="O cliente verá este texto."
         />
         <Button type="submit">Registrar decisão</Button>
       </form>
@@ -91,10 +95,10 @@ export default function ComplaintPage() {
   const id = useQuery('id');
   const { state } = usePanel();
   const complaint = state.complaints.find((item) => item.id === id);
-  const contract = state.contracts.find((item) => item.id === complaint?.contractId);
-  if (!complaint || !contract) return <Empty>Reclamação não encontrada.</Empty>;
-  const amounts = contractAmounts(state, contract);
-  const messages = state.messages.filter((item) => item.proposalId === contract.proposalId);
+  const order = state.orders.find((item) => item.id === complaint?.orderId);
+  if (!complaint || !order) return <Empty>Reclamação não encontrada.</Empty>;
+  const amounts = orderAmounts(state, order);
+  const technicianId = currentSchedule(order)?.technicianId;
 
   return (
     <>
@@ -105,8 +109,7 @@ export default function ComplaintPage() {
           <>
             <Badge label={complaintLabels[complaint.status]} />
             <span>
-              Aberta por {userName(state, complaint.authorId)} em{' '}
-              {formatDateTime(complaint.createdAt)}
+              Aberta por {userName(state, order.clientId)} em {formatDateTime(complaint.createdAt)}
             </span>
           </>
         }
@@ -136,41 +139,26 @@ export default function ComplaintPage() {
           )}
         </div>
         <div className="space-y-6">
-          <Section title="Contratação">
-            <p className="mb-5">{contract.snapshot.scope}</p>
+          <Section title={`Pedido ${order.number}`}>
+            <p className="mb-5 font-semibold">{order.title}</p>
             <Facts
               items={[
-                ['Situação', <Badge key="status" label={contractLabels[contract.status]} />],
-                ['Profissional', userName(state, contract.professionalId)],
-                ['Pago pelo cliente', formatCents(amounts.grossCents)],
+                ['Situação', <Badge key="status" label={orderLabels[order.status]} />],
+                ['Técnico', technicianId ? userName(state, technicianId) : 'Não atribuído'],
+                ['Pago pelo cliente', formatCents(amounts.paidCents)],
                 ['Já devolvido', formatCents(amounts.refundedCents)],
               ]}
             />
+            <ButtonLink
+              href={`/admin/pedidos/detalhe?id=${order.id}`}
+              variant="secondary"
+              className="mt-5"
+            >
+              Abrir pedido
+            </ButtonLink>
           </Section>
-          <Section title="Andamento">
-            <ol className="space-y-3">
-              {contract.events.map((event, index) => (
-                <li key={index} className="border-l-2 border-brand pl-4">
-                  <p>{event.text}</p>
-                  <p className="text-sm text-muted">{formatDateTime(event.at)}</p>
-                </li>
-              ))}
-            </ol>
-          </Section>
-          {messages.length > 0 && (
-            <Section title="Conversa da negociação">
-              <ul className="space-y-3">
-                {messages.map((message) => (
-                  <li key={message.id}>
-                    <p className="text-sm text-muted">
-                      {userName(state, message.authorId)}, {formatDateTime(message.createdAt)}
-                    </p>
-                    <p>{message.text}</p>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
+          <Reports reports={order.reports} />
+          <History events={order.history} />
         </div>
       </div>
     </>

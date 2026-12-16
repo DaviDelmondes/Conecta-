@@ -5,33 +5,34 @@
 import {
   canTransition,
   complaintTransitions,
-  contractTransitions,
   formatCents,
-  formatRate,
   paymentTransitions,
-  professionalTransitions,
-  proposalTransitions,
-  serviceRequestTransitions,
-  splitAmount,
-  type ContractStatus,
+  quoteTransitions,
+  serviceOrderTransitions,
+  sumCents,
+  teamMemberTransitions,
   type PersonType,
-  type ProfessionalStatus,
-  type ProposalStatus,
   type Role,
-  type ServiceRequestStatus,
+  type ServiceMode,
+  type ServiceOrderStatus,
+  type TeamMemberStatus,
   type TransitionMap,
 } from '@conectae/shared';
-import { complaintLabels, professionalLabels } from '@/lib/labels';
+import { complaintLabels, formatVisit, memberLabels, orderLabels } from '@/lib/labels';
 import type {
   Address,
-  Contract,
+  CatalogItem,
+  Complaint,
   DemoState,
+  ExtraNotice,
+  LineItem,
   Payment,
-  Professional,
-  Proposal,
-  ServiceRequest,
+  PaymentMethod,
+  PriceSnapshot,
+  Quote,
+  ServiceOrder,
   User,
-} from './types';
+} from './model';
 
 export class DomainError extends Error {}
 
@@ -61,17 +62,40 @@ function find<T extends { id: string }>(list: readonly T[], id: string): T {
 const replace = <T extends { id: string }>(list: T[], next: T): T[] =>
   list.map((item) => (item.id === next.id ? next : item));
 
+const withOrder = (state: State, order: ServiceOrder): State => ({
+  ...state,
+  orders: replace(state.orders, order),
+});
+
+// ---------------------------------------------------------------- permissões
+
+export const isActiveMember = (state: State, userId: string) =>
+  state.team.some((item) => item.userId === userId && item.status === 'ACTIVE');
+
 function actorWithRole(state: State, ctx: Context, role: Role): User {
   const user = state.users.find((item) => item.id === ctx.actorId);
-  ensure(user?.role === role, 'Seu acesso não permite esta ação.');
+  ensure(user && user.roles.includes(role), 'Seu acesso não permite esta ação.');
+  ensure(role === 'CLIENT' || isActiveMember(state, user.id), 'Seu acesso não está ativo.');
   return user;
 }
 
-function approvedProfessional(state: State, ctx: Context): Professional {
-  const user = actorWithRole(state, ctx, 'PROFESSIONAL');
-  const professional = state.professionals.find((item) => item.userId === user.id);
-  ensure(professional?.status === 'APPROVED', 'Só profissionais aprovados podem fazer isso.');
-  return professional;
+function clientOrder(state: State, ctx: Context, orderId: string): ServiceOrder {
+  const client = actorWithRole(state, ctx, 'CLIENT');
+  const order = find(state.orders, orderId);
+  ensure(order.clientId === client.id, 'Este pedido pertence a outra pessoa.');
+  return order;
+}
+
+export const currentSchedule = (order: ServiceOrder) => order.schedules.at(-1) ?? null;
+
+function technicianOrder(state: State, ctx: Context, orderId: string): ServiceOrder {
+  const technician = actorWithRole(state, ctx, 'TECHNICIAN');
+  const order = find(state.orders, orderId);
+  ensure(
+    currentSchedule(order)?.technicianId === technician.id,
+    'Este atendimento não está atribuído a você.',
+  );
+  return order;
 }
 
 function audit(
@@ -88,114 +112,110 @@ function audit(
 
 // ---------------------------------------------------------------- consultas
 
-const ADDRESS_VISIBLE: readonly ContractStatus[] = [
-  'PAID',
-  'IN_PROGRESS',
-  'AWAITING_CONFIRMATION',
-  'COMPLETED',
-  'DISPUTED',
-];
-
-/** Solicitação como o profissional pode ver: rua e número só após a contratação paga. */
-export type ProfessionalRequestView = Omit<ServiceRequest, 'address' | 'clientId'> & {
-  area: string;
-  fullAddress: string | null;
-};
-
 export const formatArea = (address: Address) => `${address.district}, ${address.city}`;
 export const formatAddress = (address: Address) => `${address.street}, ${formatArea(address)}`;
+export const orderTitle = (order: ServiceOrder) => `Pedido ${order.number}`;
 
-export function viewRequestAsProfessional(
-  state: State,
-  professionalId: string,
-  requestId: string,
-): ProfessionalRequestView | null {
-  const request = state.requests.find((item) => item.id === requestId);
-  const professional = state.professionals.find((item) => item.userId === professionalId);
-  if (!request || !professional) return null;
-  const contract = state.contracts.find(
-    (item) => item.requestId === requestId && item.professionalId === professionalId,
-  );
-  const involved = state.proposals.some(
-    (item) => item.requestId === requestId && item.professionalId === professionalId,
-  );
-  const available =
-    professional.status === 'APPROVED' &&
-    professional.categoryIds.includes(request.categoryId) &&
-    (request.status === 'OPEN' || request.status === 'NEGOTIATING');
-  if (!involved && !available) return null;
+export const pendingQuote = (state: State, orderId: string) =>
+  state.quotes.find((item) => item.orderId === orderId && item.status === 'SENT') ?? null;
 
-  const canSeeAddress = contract !== undefined && ADDRESS_VISIBLE.includes(contract.status);
-  return {
-    id: request.id,
-    title: request.title,
-    description: request.description,
-    categoryId: request.categoryId,
-    mode: request.mode,
-    attachments: request.attachments,
-    status: request.status,
-    createdAt: request.createdAt,
-    area: formatArea(request.address),
-    fullAddress: canSeeAddress && request.mode === 'ONSITE' ? formatAddress(request.address) : null,
-  };
-}
+export const pendingPayment = (state: State, orderId: string) =>
+  state.payments.find((item) => item.orderId === orderId && item.status === 'PENDING') ?? null;
 
-export function listOpportunities(state: State, professionalId: string): ProfessionalRequestView[] {
-  return state.requests
+export function orderAmounts(state: State, order: ServiceOrder) {
+  const additionalCents = state.quotes
     .filter(
-      (request) =>
-        (request.status === 'OPEN' || request.status === 'NEGOTIATING') &&
-        !state.proposals.some(
-          (item) => item.requestId === request.id && item.professionalId === professionalId,
-        ),
+      (item) =>
+        item.orderId === order.id && item.kind === 'ADDITIONAL' && item.status === 'APPROVED',
     )
-    .map((request) => viewRequestAsProfessional(state, professionalId, request.id))
-    .filter((view) => view !== null);
-}
-
-export function latestVersion(proposal: Proposal) {
-  const version = proposal.versions.at(-1);
-  ensure(version, 'Proposta sem versões.');
-  return version;
-}
-
-export const isProposalActive = (proposal: Proposal) =>
-  proposal.status === 'SENT' || proposal.status === 'COUNTERED';
-
-export function ratingOf(state: State, userId: string) {
-  const reviews = state.reviews.filter((item) => item.targetId === userId);
-  if (reviews.length === 0) return null;
-  const total = reviews.reduce((sum, item) => sum + item.rating, 0);
-  return { average: total / reviews.length, count: reviews.length };
-}
-
-export function contractAmounts(state: State, contract: Contract) {
+    .reduce((total, item) => total + item.totalCents, 0);
   const paid = state.payments.filter(
     (item) =>
-      item.contractId === contract.id &&
+      item.orderId === order.id &&
       (item.status === 'APPROVED' ||
         item.status === 'PARTIALLY_REFUNDED' ||
         item.status === 'REFUNDED'),
   );
-  const grossCents = paid.reduce((sum, item) => sum + item.amountCents, 0);
-  const refundedCents = paid.reduce((sum, item) => sum + item.refundedCents, 0);
-  const extrasCents = contract.priceChanges
-    .filter((item) => item.status === 'APPROVED')
-    .reduce((sum, item) => sum + item.extraCents, 0);
-  const netCents = grossCents - refundedCents;
+  const paidCents = paid.reduce((total, item) => total + item.amountCents, 0);
+  const refundedCents = paid.reduce((total, item) => total + item.refundedCents, 0);
   return {
-    totalCents: contract.snapshot.priceCents + extrasCents,
-    grossCents,
+    totalCents: (order.snapshot?.totalCents ?? 0) + additionalCents,
+    paidCents,
     refundedCents,
-    netCents,
-    ...splitAmount(netCents, contract.snapshot.commissionBps),
+    netCents: paidCents - refundedCents,
   };
 }
 
-export const commissionFor = (state: State, categoryId: string) =>
-  find(state.categories, categoryId).commissionBps ?? state.globalCommissionBps;
+/** O que o técnico pode ver: sem preços e, fora do atendimento, sem dados pessoais. */
+export interface TechnicianOrderView {
+  id: string;
+  number: number;
+  title: string;
+  mode: ServiceMode;
+  status: ServiceOrderStatus;
+  startsAt: string;
+  checklist: ServiceOrder['checklist'];
+  extraNotices: ServiceOrder['extraNotices'];
+  reports: ServiceOrder['reports'];
+  scope: string;
+  waitingAdditional: boolean;
+  personal: {
+    clientName: string;
+    address: string | null;
+    description: string;
+    photos: string[];
+    authorizedAt: string;
+  } | null;
+}
 
-// ---------------------------------------------------------------- contas
+export function viewOrderAsTechnician(
+  state: State,
+  technicianId: string,
+  orderId: string,
+): TechnicianOrderView | null {
+  const order = state.orders.find((item) => item.id === orderId);
+  const schedule = order && currentSchedule(order);
+  if (!order || schedule?.technicianId !== technicianId || !isActiveMember(state, technicianId)) {
+    return null;
+  }
+  // Concluído, cancelado ou em análise: o técnico não precisa mais dos dados pessoais.
+  const active =
+    order.status === 'SCHEDULED' ||
+    order.status === 'IN_PROGRESS' ||
+    order.status === 'AWAITING_CONFIRMATION';
+  const client = state.users.find((item) => item.id === order.clientId);
+  return {
+    id: order.id,
+    number: order.number,
+    title: order.title,
+    mode: order.mode,
+    status: order.status,
+    startsAt: schedule.startsAt,
+    checklist: order.checklist,
+    extraNotices: order.extraNotices,
+    reports: order.reports,
+    scope: order.snapshot?.scope ?? '',
+    waitingAdditional:
+      pendingQuote(state, order.id) !== null || pendingPayment(state, order.id) !== null,
+    personal: !active
+      ? null
+      : {
+          clientName: client?.companyName ?? client?.name ?? '',
+          address: order.address && formatAddress(order.address),
+          description: order.description,
+          photos: order.photos,
+          authorizedAt: order.authorization.accessGrantedAt,
+        },
+  };
+}
+
+export const listTechnicianOrders = (state: State, technicianId: string) =>
+  state.orders
+    .map((order) => viewOrderAsTechnician(state, technicianId, order.id))
+    .filter((view) => view !== null)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+
+// ---------------------------------------------------------------- contas e equipe
 
 export function registerClient(
   state: State,
@@ -203,498 +223,10 @@ export function registerClient(
 ): State {
   const email = input.email.toLowerCase();
   ensure(!state.users.some((item) => item.email === email), 'Já existe uma conta com este e-mail.');
-  return { ...state, users: [...state.users, { ...input, email, role: 'CLIENT' }] };
+  return { ...state, users: [...state.users, { ...input, email, roles: ['CLIENT'] }] };
 }
 
-export interface InviteProfile {
-  headline: string;
-  bio: string;
-  city: string;
-  categoryIds: string[];
-  documents: string[];
-}
-
-export function acceptInvite(state: State, token: string, profile: InviteProfile): State {
-  const invite = state.invites.find((item) => item.token === token);
-  ensure(invite?.status === 'SENT', 'Este convite não é mais válido.');
-  return {
-    ...state,
-    invites: replace(state.invites, { ...invite, status: 'ACCEPTED' }),
-    professionals: state.professionals.map((item) =>
-      item.userId === invite.userId
-        ? {
-            ...item,
-            ...profile,
-            status: move(professionalTransitions, item.status, 'PENDING_REVIEW'),
-          }
-        : item,
-    ),
-  };
-}
-
-// ---------------------------------------------------------------- solicitações
-
-export type RequestInput = Omit<ServiceRequest, 'clientId' | 'status' | 'createdAt'> & {
-  publish: boolean;
-};
-
-export function createRequest(state: State, ctx: Context, input: RequestInput): State {
-  const client = actorWithRole(state, ctx, 'CLIENT');
-  ensure(find(state.categories, input.categoryId).active, 'Esta categoria não está disponível.');
-  const { publish, ...data } = input;
-  const request: ServiceRequest = {
-    ...data,
-    clientId: client.id,
-    status: publish ? move(serviceRequestTransitions, 'DRAFT', 'OPEN') : 'DRAFT',
-    createdAt: ctx.now,
-  };
-  return { ...state, requests: [request, ...state.requests] };
-}
-
-function moveRequest(state: State, requestId: string, to: ServiceRequestStatus): State {
-  const request = find(state.requests, requestId);
-  const status = move(serviceRequestTransitions, request.status, to);
-  return { ...state, requests: replace(state.requests, { ...request, status }) };
-}
-
-function ownRequest(state: State, ctx: Context, requestId: string): ServiceRequest {
-  const client = actorWithRole(state, ctx, 'CLIENT');
-  const request = find(state.requests, requestId);
-  ensure(request.clientId === client.id, 'Esta solicitação pertence a outra pessoa.');
-  return request;
-}
-
-export function publishRequest(state: State, ctx: Context, requestId: string): State {
-  ownRequest(state, ctx, requestId);
-  return moveRequest(state, requestId, 'OPEN');
-}
-
-function declineActive(state: State, requestId: string): State {
-  return {
-    ...state,
-    proposals: state.proposals.map((item) =>
-      item.requestId === requestId && isProposalActive(item)
-        ? { ...item, status: move(proposalTransitions, item.status, 'DECLINED') }
-        : item,
-    ),
-  };
-}
-
-export function cancelRequest(state: State, ctx: Context, requestId: string): State {
-  ownRequest(state, ctx, requestId);
-  return declineActive(moveRequest(state, requestId, 'CANCELLED'), requestId);
-}
-
-// ---------------------------------------------------------------- propostas
-
-export interface Terms {
-  priceCents: number;
-  leadTimeDays: number;
-  scope: string;
-}
-
-/** Valida e copia só os campos negociáveis. */
-function checkedTerms({ priceCents, leadTimeDays, scope }: Terms): Terms {
-  ensure(Number.isSafeInteger(priceCents) && priceCents > 0, 'Informe um valor maior que zero.');
-  ensure(Number.isInteger(leadTimeDays) && leadTimeDays > 0, 'Informe o prazo.');
-  ensure(scope.trim(), 'Descreva o que está incluído.');
-  return { priceCents, leadTimeDays, scope: scope.trim() };
-}
-
-export function sendProposal(
-  state: State,
-  ctx: Context,
-  input: Terms & { id: string; requestId: string },
-): State {
-  const professional = approvedProfessional(state, ctx);
-  const request = find(state.requests, input.requestId);
-  ensure(
-    professional.categoryIds.includes(request.categoryId),
-    'Você não atua na categoria desta solicitação.',
-  );
-  ensure(
-    request.status === 'OPEN' || request.status === 'NEGOTIATING',
-    'Esta solicitação não recebe mais propostas.',
-  );
-  ensure(
-    !state.proposals.some(
-      (item) => item.requestId === request.id && item.professionalId === professional.userId,
-    ),
-    'Você já enviou uma proposta para esta solicitação.',
-  );
-  const terms = checkedTerms(input);
-  const next = request.status === 'OPEN' ? moveRequest(state, request.id, 'NEGOTIATING') : state;
-  const proposal: Proposal = {
-    id: input.id,
-    requestId: request.id,
-    professionalId: professional.userId,
-    status: 'SENT',
-    versions: [{ ...terms, number: 1, author: 'PROFESSIONAL', createdAt: ctx.now }],
-  };
-  return { ...next, proposals: [...next.proposals, proposal] };
-}
-
-function sideOf(state: State, ctx: Context, proposal: Proposal): 'CLIENT' | 'PROFESSIONAL' {
-  const user = state.users.find((item) => item.id === ctx.actorId);
-  if (user?.role === 'PROFESSIONAL') {
-    const professional = approvedProfessional(state, ctx);
-    ensure(proposal.professionalId === professional.userId, 'Esta proposta é de outra pessoa.');
-    return 'PROFESSIONAL';
-  }
-  ownRequest(state, ctx, proposal.requestId);
-  return 'CLIENT';
-}
-
-export function counterProposal(
-  state: State,
-  ctx: Context,
-  proposalId: string,
-  terms: Terms,
-): State {
-  const proposal = find(state.proposals, proposalId);
-  const author = sideOf(state, ctx, proposal);
-  const version = {
-    ...checkedTerms(terms),
-    number: proposal.versions.length + 1,
-    author,
-    createdAt: ctx.now,
-  };
-  return {
-    ...state,
-    proposals: replace(state.proposals, {
-      ...proposal,
-      status: move(proposalTransitions, proposal.status, 'COUNTERED'),
-      versions: [...proposal.versions, version],
-    }),
-  };
-}
-
-/** O profissional concorda com os termos do cliente: vira nova versão, que o cliente confirma. */
-export function agreeWithClientTerms(state: State, ctx: Context, proposalId: string): State {
-  const proposal = find(state.proposals, proposalId);
-  ensure(sideOf(state, ctx, proposal) === 'PROFESSIONAL', 'Ação exclusiva do profissional.');
-  const version = latestVersion(proposal);
-  ensure(version.author === 'CLIENT', 'Não há contraproposta do cliente para aceitar.');
-  return counterProposal(state, ctx, proposalId, version);
-}
-
-function closeProposal(state: State, proposalId: string, to: ProposalStatus): State {
-  const proposal = find(state.proposals, proposalId);
-  const status = move(proposalTransitions, proposal.status, to);
-  return { ...state, proposals: replace(state.proposals, { ...proposal, status }) };
-}
-
-export function declineProposal(state: State, ctx: Context, proposalId: string): State {
-  const side = sideOf(state, ctx, find(state.proposals, proposalId));
-  ensure(side === 'CLIENT', 'Só o cliente pode recusar a proposta.');
-  return closeProposal(state, proposalId, 'DECLINED');
-}
-
-export function withdrawProposal(state: State, ctx: Context, proposalId: string): State {
-  const side = sideOf(state, ctx, find(state.proposals, proposalId));
-  ensure(side === 'PROFESSIONAL', 'Só o profissional pode retirar a proposta.');
-  return closeProposal(state, proposalId, 'WITHDRAWN');
-}
-
-export function acceptProposal(
-  state: State,
-  ctx: Context,
-  input: {
-    proposalId: string;
-    contractId: string;
-    accessAuthorized: boolean;
-    backupWarningAccepted: boolean;
-  },
-): State {
-  const proposal = find(state.proposals, input.proposalId);
-  const request = ownRequest(state, ctx, proposal.requestId);
-  const version = latestVersion(proposal);
-  ensure(
-    version.author === 'PROFESSIONAL',
-    'Aguarde o profissional responder à sua contraproposta.',
-  );
-  const professional = state.professionals.find((item) => item.userId === proposal.professionalId);
-  ensure(professional?.status === 'APPROVED', 'Este profissional não está disponível no momento.');
-  ensure(
-    input.accessAuthorized && input.backupWarningAccepted,
-    'Autorize o acesso e confirme o aviso de backup para contratar.',
-  );
-  const contract: Contract = {
-    id: input.contractId,
-    requestId: request.id,
-    proposalId: proposal.id,
-    clientId: request.clientId,
-    professionalId: proposal.professionalId,
-    status: 'AWAITING_PAYMENT',
-    snapshot: Object.freeze({
-      scope: version.scope,
-      priceCents: version.priceCents,
-      leadTimeDays: version.leadTimeDays,
-      commissionBps: commissionFor(state, request.categoryId),
-      proposalVersion: version.number,
-      acceptedAt: ctx.now,
-    }),
-    accessAuthorization: { grantedAt: ctx.now, backupWarningAccepted: true },
-    priceChanges: [],
-    events: [{ at: ctx.now, text: 'Proposta aceita e acesso autorizado pelo cliente' }],
-  };
-  const accepted = closeProposal(state, proposal.id, 'ACCEPTED');
-  const next = declineActive(moveRequest(accepted, request.id, 'CONTRACTED'), request.id);
-  return {
-    ...next,
-    contracts: [contract, ...next.contracts],
-    payments: [newPayment(ctx, contract.id, 'INITIAL', version.priceCents), ...next.payments],
-  };
-}
-
-export function sendMessage(state: State, ctx: Context, proposalId: string, text: string): State {
-  const proposal = find(state.proposals, proposalId);
-  const side = sideOf(state, ctx, proposal);
-  ensure(text.trim(), 'Escreva uma mensagem.');
-  const authorId =
-    side === 'PROFESSIONAL'
-      ? proposal.professionalId
-      : find(state.requests, proposal.requestId).clientId;
-  return {
-    ...state,
-    messages: [
-      ...state.messages,
-      { id: ctx.newId(), proposalId, authorId, text: text.trim(), createdAt: ctx.now },
-    ],
-  };
-}
-
-// ---------------------------------------------------------------- contratações
-
-function newPayment(
-  ctx: Context,
-  contractId: string,
-  kind: Payment['kind'],
-  amountCents: number,
-): Payment {
-  return {
-    id: ctx.newId(),
-    contractId,
-    kind,
-    amountCents,
-    refundedCents: 0,
-    status: 'PENDING',
-    createdAt: ctx.now,
-  };
-}
-
-function moveContract(
-  state: State,
-  ctx: Context,
-  contractId: string,
-  to: ContractStatus,
-  text: string,
-): State {
-  const contract = find(state.contracts, contractId);
-  return {
-    ...state,
-    contracts: replace(state.contracts, {
-      ...contract,
-      status: move(contractTransitions, contract.status, to),
-      events: [...contract.events, { at: ctx.now, text }],
-    }),
-  };
-}
-
-function clientContract(state: State, ctx: Context, contractId: string): Contract {
-  const client = actorWithRole(state, ctx, 'CLIENT');
-  const contract = find(state.contracts, contractId);
-  ensure(contract.clientId === client.id, 'Esta contratação pertence a outra pessoa.');
-  return contract;
-}
-
-function professionalContract(state: State, ctx: Context, contractId: string): Contract {
-  const professional = approvedProfessional(state, ctx);
-  const contract = find(state.contracts, contractId);
-  ensure(contract.professionalId === professional.userId, 'Esta contratação é de outra pessoa.');
-  return contract;
-}
-
-export const isContractActive = (contract: Contract) =>
-  contract.status === 'PAID' ||
-  contract.status === 'IN_PROGRESS' ||
-  contract.status === 'AWAITING_CONFIRMATION';
-
-export function payContract(
-  state: State,
-  ctx: Context,
-  paymentId: string,
-  outcome: 'APPROVED' | 'DECLINED',
-): State {
-  const payment = find(state.payments, paymentId);
-  const contract = clientContract(state, ctx, payment.contractId);
-  ensure(
-    payment.kind === 'INITIAL'
-      ? contract.status === 'AWAITING_PAYMENT'
-      : isContractActive(contract),
-    'Esta cobrança não pode ser paga na situação atual.',
-  );
-  const status = move(paymentTransitions, payment.status, outcome);
-  const next = { ...state, payments: replace(state.payments, { ...payment, status }) };
-  if (outcome === 'DECLINED') {
-    // A tentativa recusada fica no histórico; o cliente tenta de novo em outra cobrança.
-    const retry = newPayment(ctx, contract.id, payment.kind, payment.amountCents);
-    return { ...next, payments: [retry, ...next.payments] };
-  }
-  return payment.kind === 'INITIAL'
-    ? moveContract(next, ctx, contract.id, 'PAID', 'Pagamento aprovado')
-    : next;
-}
-
-export function cancelContract(state: State, ctx: Context, contractId: string): State {
-  const user = state.users.find((item) => item.id === ctx.actorId);
-  const contract =
-    user?.role === 'PROFESSIONAL'
-      ? professionalContract(state, ctx, contractId)
-      : clientContract(state, ctx, contractId);
-  // TODO: cancelamento após o pagamento depende da política de reembolso, ainda não definida.
-  ensure(
-    contract.status === 'AWAITING_PAYMENT',
-    'Depois do pagamento, o cancelamento é tratado por reclamação.',
-  );
-  return moveContract(state, ctx, contractId, 'CANCELLED', 'Cancelada antes do pagamento');
-}
-
-export function startWork(state: State, ctx: Context, contractId: string): State {
-  professionalContract(state, ctx, contractId);
-  return moveContract(state, ctx, contractId, 'IN_PROGRESS', 'Serviço iniciado');
-}
-
-function ensureNothingPending(state: State, contract: Contract) {
-  ensure(
-    !contract.priceChanges.some((item) => item.status === 'PENDING'),
-    'Há um valor adicional aguardando resposta do cliente.',
-  );
-  ensure(
-    !state.payments.some((item) => item.contractId === contract.id && item.status === 'PENDING'),
-    'Há uma cobrança adicional aguardando pagamento.',
-  );
-}
-
-export function finishWork(state: State, ctx: Context, contractId: string): State {
-  ensureNothingPending(state, professionalContract(state, ctx, contractId));
-  const text = 'Serviço entregue, aguardando confirmação do cliente';
-  return moveContract(state, ctx, contractId, 'AWAITING_CONFIRMATION', text);
-}
-
-export function confirmCompletion(state: State, ctx: Context, contractId: string): State {
-  ensureNothingPending(state, clientContract(state, ctx, contractId));
-  return moveContract(state, ctx, contractId, 'COMPLETED', 'Conclusão confirmada pelo cliente');
-}
-
-export function requestExtra(
-  state: State,
-  ctx: Context,
-  input: { contractId: string; extraCents: number; reason: string },
-): State {
-  const contract = professionalContract(state, ctx, input.contractId);
-  ensure(
-    contract.status === 'PAID' || contract.status === 'IN_PROGRESS',
-    'Só é possível pedir valor adicional durante o serviço.',
-  );
-  ensure(
-    !contract.priceChanges.some((item) => item.status === 'PENDING'),
-    'Já existe um pedido aguardando resposta.',
-  );
-  const { extraCents } = input;
-  ensure(Number.isSafeInteger(extraCents) && extraCents > 0, 'Informe um valor maior que zero.');
-  const reason = input.reason.trim();
-  ensure(reason, 'Explique o motivo do valor adicional.');
-  return {
-    ...state,
-    contracts: replace(state.contracts, {
-      ...contract,
-      priceChanges: [
-        ...contract.priceChanges,
-        { id: ctx.newId(), extraCents, reason, status: 'PENDING', createdAt: ctx.now },
-      ],
-    }),
-  };
-}
-
-export function answerExtra(
-  state: State,
-  ctx: Context,
-  input: { contractId: string; changeId: string; approve: boolean },
-): State {
-  const contract = clientContract(state, ctx, input.contractId);
-  ensure(isContractActive(contract), 'Esta contratação não está em andamento.');
-  const change = find(contract.priceChanges, input.changeId);
-  ensure(change.status === 'PENDING', 'Este pedido já foi respondido.');
-  const answer = input.approve ? 'aprovado' : 'recusado';
-  const text = `Valor adicional de ${formatCents(change.extraCents)} ${answer} pelo cliente`;
-  return {
-    ...state,
-    contracts: replace(state.contracts, {
-      ...contract,
-      priceChanges: replace(contract.priceChanges, {
-        ...change,
-        status: input.approve ? 'APPROVED' : 'REJECTED',
-      }),
-      events: [...contract.events, { at: ctx.now, text }],
-    }),
-    payments: input.approve
-      ? [newPayment(ctx, contract.id, 'EXTRA', change.extraCents), ...state.payments]
-      : state.payments,
-  };
-}
-
-export function addReview(
-  state: State,
-  ctx: Context,
-  input: { contractId: string; rating: number; comment: string },
-): State {
-  const isClient = find(state.contracts, input.contractId).clientId === ctx.actorId;
-  const contract = isClient
-    ? clientContract(state, ctx, input.contractId)
-    : professionalContract(state, ctx, input.contractId);
-  const { clientId, professionalId } = contract;
-  const authorId = isClient ? clientId : professionalId;
-  ensure(contract.status === 'COMPLETED', 'A avaliação só abre depois da conclusão.');
-  ensure(
-    !state.reviews.some((item) => item.contractId === contract.id && item.authorId === authorId),
-    'Você já avaliou esta contratação.',
-  );
-  ensure(
-    Number.isInteger(input.rating) && input.rating >= 1 && input.rating <= 5,
-    'Escolha uma nota de 1 a 5.',
-  );
-  const review = {
-    id: ctx.newId(),
-    contractId: contract.id,
-    authorId,
-    targetId: isClient ? professionalId : clientId,
-    rating: input.rating,
-    comment: input.comment.trim(),
-    createdAt: ctx.now,
-  };
-  return { ...state, reviews: [review, ...state.reviews] };
-}
-
-export function openComplaint(
-  state: State,
-  ctx: Context,
-  input: { contractId: string; reason: string; description: string },
-): State {
-  const { id: contractId, clientId } = clientContract(state, ctx, input.contractId);
-  const next = moveContract(state, ctx, contractId, 'DISPUTED', 'Reclamação aberta pelo cliente');
-  return {
-    ...next,
-    complaints: [
-      { ...input, id: ctx.newId(), authorId: clientId, status: 'OPEN', createdAt: ctx.now },
-      ...next.complaints,
-    ],
-  };
-}
-
-// ---------------------------------------------------------------- administração
-
-export function inviteProfessional(
+export function inviteTechnician(
   state: State,
   ctx: Context,
   input: { name: string; email: string },
@@ -705,154 +237,442 @@ export function inviteProfessional(
     'Já existe uma conta ou convite com este e-mail.',
   );
   const userId = ctx.newId();
-  const { name } = input;
+  const user: User = {
+    id: userId,
+    roles: ['TECHNICIAN'],
+    name: input.name,
+    email,
+    personType: 'INDIVIDUAL',
+  };
   const next: State = {
     ...state,
-    users: [
-      ...state.users,
-      { id: userId, role: 'PROFESSIONAL', name, email, personType: 'INDIVIDUAL' },
-    ],
-    professionals: [
-      ...state.professionals,
-      {
-        userId,
-        headline: '',
-        bio: '',
-        city: '',
-        categoryIds: [],
-        status: 'INVITED',
-        documents: [],
-      },
-    ],
-    invites: [
-      {
-        id: ctx.newId(),
-        token: ctx.newId(),
-        name,
-        email,
-        userId,
-        status: 'SENT',
-        createdAt: ctx.now,
-      },
-      ...state.invites,
+    users: [...state.users, user],
+    team: [
+      ...state.team,
+      { userId, status: 'INVITED', inviteToken: ctx.newId(), createdAt: ctx.now },
     ],
   };
   return audit(next, ctx, {
     action: 'Convite criado',
-    target: name,
+    target: input.name,
     before: '—',
-    after: professionalLabels.INVITED.text,
+    after: memberLabels.INVITED.text,
   });
 }
 
-export function setProfessionalStatus(
-  state: State,
-  ctx: Context,
-  input: { userId: string; status: ProfessionalStatus; reason?: string },
-): State {
-  const professional = state.professionals.find((item) => item.userId === input.userId);
-  ensure(professional, 'Profissional não encontrado.');
-  ensure(input.status !== 'PENDING_REVIEW', 'O envio para análise é feito pelo convite.');
-  const status = move(professionalTransitions, professional.status, input.status);
-  const reason = input.reason?.trim();
-  ensure(status === 'APPROVED' || reason, 'Informe o motivo.');
-  const next: State = {
+export function acceptInvite(state: State, token: string): State {
+  const member = state.team.find((item) => item.inviteToken === token);
+  ensure(member?.status === 'INVITED', 'Este convite não é mais válido.');
+  return {
     ...state,
-    professionals: state.professionals.map((item) =>
-      item.userId === input.userId ? { ...item, status } : item,
-    ),
-    invites: state.invites.map((item) =>
-      item.userId === input.userId && item.status === 'SENT'
-        ? { ...item, status: 'REVOKED' }
+    team: state.team.map((item) =>
+      item === member
+        ? {
+            ...item,
+            status: move(teamMemberTransitions, item.status, 'ACTIVE'),
+            inviteToken: null,
+          }
         : item,
     ),
   };
+}
+
+export function setMemberStatus(
+  state: State,
+  ctx: Context,
+  input: { userId: string; status: TeamMemberStatus; reason: string },
+): State {
+  const admin = actorWithRole(state, ctx, 'ADMIN');
+  ensure(admin.id !== input.userId, 'Você não pode alterar o próprio acesso.');
+  const member = state.team.find((item) => item.userId === input.userId);
+  ensure(member, 'Pessoa não encontrada na equipe.');
+  ensure(
+    member.status !== 'INVITED' || input.status === 'REMOVED',
+    'O acesso é ativado quando a pessoa aceita o convite.',
+  );
+  const status = move(teamMemberTransitions, member.status, input.status);
+  const reason = input.reason.trim();
+  ensure(status === 'ACTIVE' || reason, 'Informe o motivo.');
+  const next: State = {
+    ...state,
+    team: state.team.map((item) =>
+      item === member ? { ...item, status, inviteToken: null } : item,
+    ),
+  };
   return audit(next, ctx, {
-    action: 'Situação do profissional alterada',
+    action: 'Acesso da equipe alterado',
     target: find(state.users, input.userId).name,
-    before: professionalLabels[professional.status].text,
-    after: professionalLabels[status].text + (reason ? ` (${reason})` : ''),
+    before: memberLabels[member.status].text,
+    after: memberLabels[status].text + (reason ? ` (${reason})` : ''),
   });
 }
 
-/** categoryId null altera a comissão global; rateBps null volta a categoria para a global. */
-export function setCommission(
-  state: State,
-  ctx: Context,
-  categoryId: string | null,
-  rateBps: number | null,
-): State {
-  ensure(
-    rateBps === null || (Number.isInteger(rateBps) && rateBps >= 0 && rateBps <= 10_000),
-    'A comissão deve ficar entre 0% e 100%.',
-  );
-  const text = (value: number | null) => (value === null ? 'Usa a global' : formatRate(value));
-  const action = 'Comissão alterada';
-  if (categoryId === null) {
-    ensure(rateBps !== null, 'Informe a comissão global.');
-    return audit({ ...state, globalCommissionBps: rateBps }, ctx, {
-      action,
-      target: 'Global',
-      before: text(state.globalCommissionBps),
-      after: text(rateBps),
-    });
-  }
-  const category = find(state.categories, categoryId);
-  const categories = replace(state.categories, { ...category, commissionBps: rateBps });
-  return audit({ ...state, categories }, ctx, {
-    action,
-    target: category.name,
-    before: text(category.commissionBps),
-    after: text(rateBps),
-  });
+// ---------------------------------------------------------------- catálogo
+
+function checkPrice(priceCents: number) {
+  ensure(Number.isSafeInteger(priceCents) && priceCents > 0, 'Informe um valor maior que zero.');
 }
 
-export function addCategory(
+export function addCatalogItem(
   state: State,
   ctx: Context,
-  input: { name: string; description: string },
+  input: Pick<CatalogItem, 'name' | 'description' | 'priceCents' | 'modes' | 'checklist'>,
 ): State {
+  checkPrice(input.priceCents);
+  ensure(input.modes.length > 0, 'Escolha como o serviço pode ser feito.');
   ensure(
-    !state.categories.some((item) => item.name.toLowerCase() === input.name.toLowerCase()),
-    'Já existe uma categoria com este nome.',
+    !state.catalog.some((item) => item.name.toLowerCase() === input.name.toLowerCase()),
+    'Já existe um serviço com este nome.',
   );
-  const category = { ...input, id: ctx.newId(), active: true, commissionBps: null };
-  return audit({ ...state, categories: [...state.categories, category] }, ctx, {
-    action: 'Categoria criada',
-    target: input.name,
+  const item: CatalogItem = { ...input, id: ctx.newId(), addons: [], active: true };
+  return audit({ ...state, catalog: [...state.catalog, item] }, ctx, {
+    action: 'Serviço criado',
+    target: item.name,
     before: '—',
-    after: 'Ativa',
+    after: formatCents(item.priceCents),
   });
 }
 
-export function toggleCategory(state: State, ctx: Context, categoryId: string): State {
-  const category = find(state.categories, categoryId);
-  const text = (active: boolean) => (active ? 'Ativa' : 'Inativa');
-  const categories = replace(state.categories, { ...category, active: !category.active });
-  return audit({ ...state, categories }, ctx, {
-    action: 'Categoria alterada',
-    target: category.name,
-    before: text(category.active),
-    after: text(!category.active),
+export function addCatalogAddon(
+  state: State,
+  ctx: Context,
+  input: { itemId: string; name: string; priceCents: number },
+): State {
+  checkPrice(input.priceCents);
+  const item = find(state.catalog, input.itemId);
+  const addon = { id: ctx.newId(), name: input.name, priceCents: input.priceCents };
+  const catalog = replace(state.catalog, { ...item, addons: [...item.addons, addon] });
+  return audit({ ...state, catalog }, ctx, {
+    action: 'Adicional criado',
+    target: item.name,
+    before: '—',
+    after: `${addon.name}, ${formatCents(addon.priceCents)}`,
   });
 }
 
-export function startComplaintReview(state: State, ctx: Context, complaintId: string): State {
-  const complaint = find(state.complaints, complaintId);
-  const status = move(complaintTransitions, complaint.status, 'UNDER_REVIEW');
-  const complaints = replace(state.complaints, { ...complaint, status });
-  return audit({ ...state, complaints }, ctx, {
-    action: 'Análise de reclamação iniciada',
-    target: complaint.reason,
-    before: complaintLabels[complaint.status].text,
-    after: complaintLabels[status].text,
+export function setCatalogPrice(
+  state: State,
+  ctx: Context,
+  itemId: string,
+  priceCents: number,
+): State {
+  checkPrice(priceCents);
+  const item = find(state.catalog, itemId);
+  return audit({ ...state, catalog: replace(state.catalog, { ...item, priceCents }) }, ctx, {
+    action: 'Preço alterado',
+    target: item.name,
+    before: formatCents(item.priceCents),
+    after: formatCents(priceCents),
   });
 }
 
-function refund(state: State, contractId: string, amountCents: number): State {
+export function toggleCatalogItem(state: State, ctx: Context, itemId: string): State {
+  const item = find(state.catalog, itemId);
+  const text = (active: boolean) => (active ? 'Ativo' : 'Inativo');
+  const catalog = replace(state.catalog, { ...item, active: !item.active });
+  return audit({ ...state, catalog }, ctx, {
+    action: 'Serviço alterado',
+    target: item.name,
+    before: text(item.active),
+    after: text(!item.active),
+  });
+}
+
+// ---------------------------------------------------------------- pedidos
+
+function moveOrder(
+  order: ServiceOrder,
+  ctx: Context,
+  to: ServiceOrderStatus,
+  text: string,
+): ServiceOrder {
+  return {
+    ...order,
+    status: move(serviceOrderTransitions(order.kind), order.status, to),
+    history: [...order.history, { at: ctx.now, text }],
+  };
+}
+
+const addHistory = (order: ServiceOrder, ctx: Context, text: string): ServiceOrder => ({
+  ...order,
+  history: [...order.history, { at: ctx.now, text }],
+});
+
+function newPayment(
+  ctx: Context,
+  orderId: string,
+  kind: Payment['kind'],
+  amountCents: number,
+): Payment {
+  return {
+    id: ctx.newId(),
+    orderId,
+    kind,
+    amountCents,
+    refundedCents: 0,
+    method: null,
+    status: 'PENDING',
+    createdAt: ctx.now,
+  };
+}
+
+const freezeSnapshot = (
+  items: readonly LineItem[],
+  scope: string,
+  acceptedAt: string,
+): PriceSnapshot =>
+  Object.freeze({
+    items: Object.freeze(items.map(({ name, priceCents }) => Object.freeze({ name, priceCents }))),
+    totalCents: sumCents(items),
+    scope,
+    acceptedAt,
+  });
+
+export interface OrderInput {
+  id: string;
+  /** null = "Outro problema / preciso de diagnóstico". */
+  catalogItemId: string | null;
+  addonIds: string[];
+  title: string;
+  description: string;
+  mode: ServiceMode;
+  address: Address | null;
+  photos: string[];
+  preferredTimes: string;
+  accessAuthorized: boolean;
+  backupNoticeAccepted: boolean;
+}
+
+/** O preço vem sempre do catálogo; a entrada só diz quais itens foram escolhidos. */
+export function createOrder(state: State, ctx: Context, input: OrderInput): State {
+  const client = actorWithRole(state, ctx, 'CLIENT');
+  ensure(
+    input.accessAuthorized && input.backupNoticeAccepted,
+    'Autorize o acesso e confirme o aviso de backup para continuar.',
+  );
+  ensure(input.mode === 'REMOTE' || input.address, 'Informe o endereço do atendimento.');
+  const item = input.catalogItemId === null ? null : find(state.catalog, input.catalogItemId);
+  ensure(!item || item.active, 'Este serviço não está disponível no momento.');
+  ensure(!item || item.modes.includes(input.mode), 'Este serviço não é feito dessa forma.');
+  ensure(item || input.title.trim(), 'Dê um título para o problema.');
+
+  const base: ServiceOrder = {
+    id: input.id,
+    number: Math.max(1000, ...state.orders.map((order) => order.number)) + 1,
+    clientId: client.id,
+    kind: item ? 'CATALOG' : 'DIAGNOSIS',
+    title: item?.name ?? input.title.trim(),
+    description: input.description.trim(),
+    mode: input.mode,
+    address: input.mode === 'ONSITE' ? input.address : null,
+    photos: input.photos,
+    preferredTimes: input.preferredTimes.trim(),
+    authorization: { accessGrantedAt: ctx.now, backupNoticeAcceptedAt: ctx.now },
+    status: 'REQUESTED',
+    snapshot: null,
+    schedules: [],
+    checklist: (item?.checklist ?? []).map((text) => ({ text, done: false })),
+    extraNotices: [],
+    reports: [],
+    cancellationRequest: null,
+    history: [{ at: ctx.now, text: 'Pedido criado, com acesso e aviso de backup autorizados' }],
+    createdAt: ctx.now,
+  };
+  if (!item) return { ...state, orders: [base, ...state.orders] };
+
+  const addons = input.addonIds.map((id) => find(item.addons, id));
+  const snapshot = freezeSnapshot([item, ...addons], item.description, ctx.now);
+  const order = {
+    ...moveOrder(base, ctx, 'AWAITING_PAYMENT', 'Preço do catálogo aceito'),
+    snapshot,
+  };
+  return {
+    ...state,
+    orders: [order, ...state.orders],
+    payments: [newPayment(ctx, order.id, 'INITIAL', snapshot.totalCents), ...state.payments],
+  };
+}
+
+/** Encerra cobranças e orçamentos que ficaram em aberto num pedido cancelado. */
+function closePending(state: State, orderId: string): State {
+  return {
+    ...state,
+    quotes: state.quotes.map((item) =>
+      item.orderId === orderId && item.status === 'SENT'
+        ? { ...item, status: move(quoteTransitions, item.status, 'DECLINED') }
+        : item,
+    ),
+    payments: state.payments.map((item) =>
+      item.orderId === orderId && item.status === 'PENDING'
+        ? { ...item, status: move(paymentTransitions, item.status, 'DECLINED') }
+        : item,
+    ),
+  };
+}
+
+export const canClientCancel = (order: ServiceOrder) =>
+  order.status === 'REQUESTED' ||
+  order.status === 'QUOTE_SENT' ||
+  order.status === 'AWAITING_PAYMENT';
+
+export function cancelOrder(state: State, ctx: Context, orderId: string): State {
+  const order = clientOrder(state, ctx, orderId);
+  ensure(canClientCancel(order), 'Depois do pagamento, peça o cancelamento à Conectaê.');
+  const cancelled = moveOrder(order, ctx, 'CANCELLED', 'Cancelado pelo cliente');
+  return closePending(withOrder(state, cancelled), orderId);
+}
+
+/** Após o pagamento o cliente pede e o admin decide o reembolso. TODO: política não definida. */
+export function requestCancellation(
+  state: State,
+  ctx: Context,
+  orderId: string,
+  reason: string,
+): State {
+  const order = clientOrder(state, ctx, orderId);
+  ensure(
+    order.status === 'PAID' || order.status === 'SCHEDULED',
+    'O atendimento já começou. Se houver um problema, abra uma reclamação.',
+  );
+  ensure(!order.cancellationRequest, 'O cancelamento já foi pedido.');
+  ensure(reason.trim(), 'Conte o motivo.');
+  return withOrder(state, {
+    ...addHistory(order, ctx, 'Cancelamento pedido pelo cliente'),
+    cancellationRequest: { reason: reason.trim(), createdAt: ctx.now },
+  });
+}
+
+export function cancelOrderAsAdmin(
+  state: State,
+  ctx: Context,
+  input: { orderId: string; refundCents: number; reason: string },
+): State {
+  actorWithRole(state, ctx, 'ADMIN');
+  const order = find(state.orders, input.orderId);
+  const { netCents } = orderAmounts(state, order);
+  const { refundCents } = input;
+  ensure(
+    Number.isSafeInteger(refundCents) && refundCents >= 0 && refundCents <= netCents,
+    `O reembolso deve ficar entre zero e ${formatCents(netCents)}.`,
+  );
+  const reason = input.reason.trim();
+  ensure(reason, 'Informe o motivo.');
+  const refundText = refundCents > 0 ? `, com reembolso de ${formatCents(refundCents)}` : '';
+  const cancelled = moveOrder(order, ctx, 'CANCELLED', `Cancelado pela Conectaê${refundText}`);
+  const next = refund(closePending(withOrder(state, cancelled), order.id), order.id, refundCents);
+  return audit(next, ctx, {
+    action: 'Pedido cancelado',
+    target: orderTitle(order),
+    before: orderLabels[order.status].text,
+    after: `${orderLabels.CANCELLED.text}${refundText} (${reason})`,
+  });
+}
+
+// ---------------------------------------------------------------- orçamentos
+
+export function sendQuote(
+  state: State,
+  ctx: Context,
+  input: { orderId: string; items: LineItem[]; scope: string },
+): State {
+  actorWithRole(state, ctx, 'ADMIN');
+  const order = find(state.orders, input.orderId);
+  ensure(input.items.length > 0, 'Inclua pelo menos um item.');
+  input.items.forEach((item) => {
+    ensure(item.name.trim(), 'Dê um nome para cada item.');
+    checkPrice(item.priceCents);
+  });
+  ensure(input.scope.trim(), 'Descreva o que está incluído.');
+  ensure(!pendingQuote(state, order.id), 'Já existe um orçamento aguardando resposta.');
+  ensure(!pendingPayment(state, order.id), 'Já existe uma cobrança aguardando pagamento.');
+
+  const additional = order.status === 'IN_PROGRESS';
+  ensure(
+    additional || (order.kind === 'DIAGNOSIS' && order.status === 'REQUESTED'),
+    'Este pedido não aceita orçamento na situação atual.',
+  );
+  const quote: Quote = {
+    id: ctx.newId(),
+    orderId: order.id,
+    kind: additional ? 'ADDITIONAL' : 'INITIAL',
+    items: input.items.map(({ name, priceCents }) => ({ name: name.trim(), priceCents })),
+    totalCents: sumCents(input.items),
+    scope: input.scope.trim(),
+    status: move(quoteTransitions, 'DRAFT', 'SENT'),
+    createdAt: ctx.now,
+  };
+  const value = formatCents(quote.totalCents);
+  const updated: ServiceOrder = additional
+    ? {
+        ...addHistory(order, ctx, `Orçamento complementar de ${value} enviado`),
+        extraNotices: order.extraNotices.map((item) =>
+          item.status === 'OPEN' ? { ...item, status: 'QUOTED' } : item,
+        ),
+      }
+    : moveOrder(order, ctx, 'QUOTE_SENT', `Orçamento de ${value} enviado`);
+  return audit({ ...withOrder(state, updated), quotes: [quote, ...state.quotes] }, ctx, {
+    action: additional ? 'Orçamento complementar enviado' : 'Orçamento enviado',
+    target: orderTitle(order),
+    before: '—',
+    after: value,
+  });
+}
+
+export function answerQuote(state: State, ctx: Context, quoteId: string, approve: boolean): State {
+  const quote = find(state.quotes, quoteId);
+  const order = clientOrder(state, ctx, quote.orderId);
+  const status = move(quoteTransitions, quote.status, approve ? 'APPROVED' : 'DECLINED');
+  const next = { ...state, quotes: replace(state.quotes, { ...quote, status }) };
+  const answer = approve ? 'aprovado' : 'recusado';
+
+  if (quote.kind === 'ADDITIONAL') {
+    ensure(order.status === 'IN_PROGRESS', 'O atendimento não está em andamento.');
+    const text = `Orçamento complementar de ${formatCents(quote.totalCents)} ${answer}`;
+    const updated = withOrder(next, addHistory(order, ctx, text));
+    if (!approve) return updated;
+    const payment = newPayment(ctx, order.id, 'ADDITIONAL', quote.totalCents);
+    return { ...updated, payments: [payment, ...updated.payments] };
+  }
+  if (!approve) {
+    return withOrder(next, moveOrder(order, ctx, 'QUOTE_DECLINED', 'Orçamento recusado'));
+  }
+  const updated = withOrder(next, {
+    ...moveOrder(order, ctx, 'AWAITING_PAYMENT', 'Orçamento aprovado'),
+    snapshot: freezeSnapshot(quote.items, quote.scope, ctx.now),
+  });
+  const payment = newPayment(ctx, order.id, 'INITIAL', quote.totalCents);
+  return { ...updated, payments: [payment, ...updated.payments] };
+}
+
+// ---------------------------------------------------------------- pagamentos
+
+export function payOrder(
+  state: State,
+  ctx: Context,
+  input: { paymentId: string; method: PaymentMethod; outcome: 'APPROVED' | 'DECLINED' },
+): State {
+  const payment = find(state.payments, input.paymentId);
+  const order = clientOrder(state, ctx, payment.orderId);
+  const expected = payment.kind === 'INITIAL' ? 'AWAITING_PAYMENT' : 'IN_PROGRESS';
+  ensure(order.status === expected, 'Esta cobrança não pode ser paga na situação atual.');
+  const status = move(paymentTransitions, payment.status, input.outcome);
+  const payments = replace(state.payments, { ...payment, status, method: input.method });
+  if (input.outcome === 'DECLINED') {
+    // A tentativa fica no histórico; o cliente tenta de novo em outra cobrança.
+    const retry = newPayment(ctx, order.id, payment.kind, payment.amountCents);
+    return { ...state, payments: [retry, ...payments] };
+  }
+  const paid =
+    payment.kind === 'INITIAL'
+      ? moveOrder(order, ctx, 'PAID', 'Pagamento aprovado')
+      : addHistory(order, ctx, 'Pagamento do complemento aprovado');
+  return withOrder({ ...state, payments }, paid);
+}
+
+function refund(state: State, orderId: string, amountCents: number): State {
   let remaining = amountCents;
   const payments = state.payments.map((item) => {
-    if (item.contractId !== contractId || remaining === 0) return item;
+    if (item.orderId !== orderId || remaining === 0) return item;
     if (item.status !== 'APPROVED' && item.status !== 'PARTIALLY_REFUNDED') return item;
     const part = Math.min(remaining, item.amountCents - item.refundedCents);
     remaining -= part;
@@ -864,7 +684,204 @@ function refund(state: State, contractId: string, amountCents: number): State {
   return { ...state, payments };
 }
 
-export type ComplaintOutcome = 'RESUME' | 'PARTIAL_REFUND' | 'FULL_REFUND' | 'REJECT';
+// ---------------------------------------------------------------- agenda
+
+/** Agenda, reagenda ou troca o técnico. O registro anterior fica no histórico. */
+export function scheduleOrder(
+  state: State,
+  ctx: Context,
+  input: { orderId: string; technicianId: string; startsAt: string },
+): State {
+  actorWithRole(state, ctx, 'ADMIN');
+  const order = find(state.orders, input.orderId);
+  const technician = find(state.users, input.technicianId);
+  ensure(
+    technician.roles.includes('TECHNICIAN') && isActiveMember(state, technician.id),
+    'Escolha um técnico ativo da equipe.',
+  );
+  ensure(!Number.isNaN(Date.parse(input.startsAt)), 'Informe data e horário.');
+  ensure(
+    order.status === 'IN_PROGRESS' || input.startsAt > ctx.now,
+    'Escolha um horário no futuro.',
+  );
+  const previous = currentSchedule(order);
+  const text = `${previous ? 'Reagendado' : 'Agendado'} para ${formatVisit(input.startsAt)}, com ${technician.name}`;
+  ensure(
+    order.status === 'PAID' || order.status === 'SCHEDULED' || order.status === 'IN_PROGRESS',
+    'Só é possível agendar pedidos pagos.',
+  );
+  const updated =
+    order.status === 'PAID'
+      ? moveOrder(order, ctx, 'SCHEDULED', text)
+      : addHistory(order, ctx, text);
+  const schedule = {
+    id: ctx.newId(),
+    technicianId: technician.id,
+    startsAt: input.startsAt,
+    createdAt: ctx.now,
+  };
+  const next = withOrder(state, { ...updated, schedules: [...order.schedules, schedule] });
+  const describe = (technicianId: string, startsAt: string) =>
+    `${find(state.users, technicianId).name}, ${formatVisit(startsAt)}`;
+  return audit(next, ctx, {
+    action: previous ? 'Agendamento alterado' : 'Técnico atribuído',
+    target: orderTitle(order),
+    before: previous ? describe(previous.technicianId, previous.startsAt) : '—',
+    after: describe(technician.id, input.startsAt),
+  });
+}
+
+// ---------------------------------------------------------------- atendimento
+
+export function startService(state: State, ctx: Context, orderId: string): State {
+  const order = technicianOrder(state, ctx, orderId);
+  return withOrder(state, moveOrder(order, ctx, 'IN_PROGRESS', 'Atendimento iniciado'));
+}
+
+export function toggleChecklist(state: State, ctx: Context, orderId: string, index: number): State {
+  const order = technicianOrder(state, ctx, orderId);
+  ensure(order.status === 'IN_PROGRESS', 'O atendimento não está em andamento.');
+  ensure(order.checklist[index], 'Item não encontrado.');
+  return withOrder(state, {
+    ...order,
+    checklist: order.checklist.map((item, i) =>
+      i === index ? { ...item, done: !item.done } : item,
+    ),
+  });
+}
+
+/** O técnico só avisa: quem define preço é o admin e quem aprova é o cliente. */
+export function reportExtra(state: State, ctx: Context, orderId: string, text: string): State {
+  const order = technicianOrder(state, ctx, orderId);
+  ensure(order.status === 'IN_PROGRESS', 'O atendimento não está em andamento.');
+  ensure(text.trim(), 'Descreva o que foi encontrado.');
+  ensure(
+    !order.extraNotices.some((item) => item.status === 'OPEN'),
+    'Já há um aviso aguardando a administração.',
+  );
+  return withOrder(state, {
+    ...order,
+    extraNotices: [
+      ...order.extraNotices,
+      { id: ctx.newId(), text: text.trim(), status: 'OPEN', createdAt: ctx.now },
+    ],
+  });
+}
+
+export function dismissExtra(state: State, ctx: Context, orderId: string, noticeId: string): State {
+  const order = find(state.orders, orderId);
+  const notice = find(order.extraNotices, noticeId);
+  ensure(notice.status === 'OPEN', 'Este aviso já foi tratado.');
+  const extraNotices = replace<ExtraNotice>(order.extraNotices, {
+    ...notice,
+    status: 'DISMISSED',
+  });
+  return audit(withOrder(state, { ...order, extraNotices }), ctx, {
+    action: 'Aviso do técnico dispensado',
+    target: orderTitle(order),
+    before: notice.text,
+    after: 'Sem orçamento complementar',
+  });
+}
+
+export function finishService(
+  state: State,
+  ctx: Context,
+  orderId: string,
+  input: { summary: string; recommendations: string; photos: string[] },
+): State {
+  const order = technicianOrder(state, ctx, orderId);
+  ensure(input.summary.trim(), 'Descreva o que foi feito.');
+  ensure(
+    !order.extraNotices.some((item) => item.status === 'OPEN'),
+    'Há um aviso aguardando a administração.',
+  );
+  ensure(!pendingQuote(state, order.id), 'Há um orçamento complementar aguardando o cliente.');
+  ensure(!pendingPayment(state, order.id), 'Há um complemento aguardando pagamento.');
+  const report = {
+    technicianId: ctx.actorId ?? '',
+    summary: input.summary.trim(),
+    recommendations: input.recommendations.trim(),
+    photos: input.photos,
+    createdAt: ctx.now,
+  };
+  const text = 'Atendimento encerrado, aguardando confirmação do cliente';
+  return withOrder(state, {
+    ...moveOrder(order, ctx, 'AWAITING_CONFIRMATION', text),
+    reports: [...order.reports, report],
+  });
+}
+
+// ---------------------------------------------------------------- pós-serviço
+
+export function confirmCompletion(state: State, ctx: Context, orderId: string): State {
+  const order = clientOrder(state, ctx, orderId);
+  ensure(order.status === 'AWAITING_CONFIRMATION', 'O atendimento ainda não foi encerrado.');
+  return withOrder(state, moveOrder(order, ctx, 'COMPLETED', 'Conclusão confirmada pelo cliente'));
+}
+
+export function addReview(
+  state: State,
+  ctx: Context,
+  input: { orderId: string; rating: number; comment: string },
+): State {
+  const order = clientOrder(state, ctx, input.orderId);
+  ensure(order.status === 'COMPLETED', 'A avaliação só abre depois da conclusão.');
+  ensure(!state.reviews.some((item) => item.orderId === order.id), 'Este pedido já foi avaliado.');
+  ensure(
+    Number.isInteger(input.rating) && input.rating >= 1 && input.rating <= 5,
+    'Escolha uma nota de 1 a 5.',
+  );
+  const review = {
+    id: ctx.newId(),
+    orderId: order.id,
+    rating: input.rating,
+    comment: input.comment.trim(),
+    createdAt: ctx.now,
+  };
+  return { ...state, reviews: [review, ...state.reviews] };
+}
+
+export const canComplain = (order: ServiceOrder) =>
+  order.status === 'IN_PROGRESS' ||
+  order.status === 'AWAITING_CONFIRMATION' ||
+  order.status === 'COMPLETED';
+
+export function openComplaint(
+  state: State,
+  ctx: Context,
+  input: { orderId: string; reason: string; description: string },
+): State {
+  const order = clientOrder(state, ctx, input.orderId);
+  ensure(canComplain(order), 'A reclamação só abre depois que o atendimento começa.');
+  ensure(input.reason.trim() && input.description.trim(), 'Conte o que aconteceu.');
+  const complaint: Complaint = {
+    id: ctx.newId(),
+    orderId: order.id,
+    reason: input.reason,
+    description: input.description.trim(),
+    status: 'OPEN',
+    previousStatus: order.status,
+    resolution: null,
+    createdAt: ctx.now,
+  };
+  const next = withOrder(state, moveOrder(order, ctx, 'DISPUTED', 'Reclamação aberta'));
+  return { ...next, complaints: [complaint, ...state.complaints] };
+}
+
+export function startComplaintReview(state: State, ctx: Context, complaintId: string): State {
+  const complaint = find(state.complaints, complaintId);
+  const status = move(complaintTransitions, complaint.status, 'UNDER_REVIEW');
+  const complaints = replace(state.complaints, { ...complaint, status });
+  return audit({ ...state, complaints }, ctx, {
+    action: 'Análise de reclamação iniciada',
+    target: orderTitle(find(state.orders, complaint.orderId)),
+    before: complaintLabels[complaint.status].text,
+    after: complaintLabels[status].text,
+  });
+}
+
+export type ComplaintOutcome = 'REDO' | 'CLOSE' | 'PARTIAL_REFUND' | 'FULL_REFUND' | 'REJECT';
 
 export function resolveComplaint(
   state: State,
@@ -876,8 +893,9 @@ export function resolveComplaint(
     resolution: string;
   },
 ): State {
+  actorWithRole(state, ctx, 'ADMIN');
   const complaint = find(state.complaints, input.complaintId);
-  const { contractId } = complaint;
+  const order = find(state.orders, complaint.orderId);
   const resolution = input.resolution.trim();
   ensure(resolution, 'Explique a decisão.');
   const status = move(
@@ -885,32 +903,32 @@ export function resolveComplaint(
     complaint.status,
     input.outcome === 'REJECT' ? 'REJECTED' : 'RESOLVED',
   );
-  const { netCents } = contractAmounts(state, find(state.contracts, contractId));
+  const { netCents } = orderAmounts(state, order);
   let refundCents = 0;
-  let contractStatus: ContractStatus = 'IN_PROGRESS';
+  let orderStatus: ServiceOrderStatus = 'COMPLETED';
+  if (input.outcome === 'REDO') orderStatus = 'IN_PROGRESS';
+  if (input.outcome === 'REJECT' && complaint.previousStatus === 'IN_PROGRESS') {
+    orderStatus = 'IN_PROGRESS';
+  }
   if (input.outcome === 'FULL_REFUND') {
     refundCents = netCents;
-    contractStatus = 'CANCELLED';
-  } else if (input.outcome === 'PARTIAL_REFUND') {
+    orderStatus = 'CANCELLED';
+  }
+  if (input.outcome === 'PARTIAL_REFUND') {
     refundCents = input.refundCents ?? 0;
-    contractStatus = 'COMPLETED';
     ensure(
       Number.isSafeInteger(refundCents) && refundCents > 0 && refundCents < netCents,
       `O reembolso parcial deve ser maior que zero e menor que ${formatCents(netCents)}.`,
     );
   }
   const refundText = refundCents > 0 ? `, reembolso de ${formatCents(refundCents)}` : '';
-  const next = moveContract(
-    refund(state, contractId, refundCents),
-    ctx,
-    contractId,
-    contractStatus,
-    `Reclamação encerrada${refundText}`,
-  );
+  const updated = moveOrder(order, ctx, orderStatus, `Reclamação encerrada${refundText}`);
+  let next = refund(withOrder(state, updated), order.id, refundCents);
+  if (orderStatus !== 'IN_PROGRESS') next = closePending(next, order.id);
   const complaints = replace(next.complaints, { ...complaint, status, resolution });
   return audit({ ...next, complaints }, ctx, {
     action: 'Reclamação encerrada',
-    target: complaint.reason,
+    target: orderTitle(order),
     before: complaintLabels[complaint.status].text,
     after: `${complaintLabels[status].text}${refundText}`,
   });

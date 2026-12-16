@@ -50,10 +50,10 @@ class PublicProbeController {
 
 describe('proteções globais', () => {
   let app: INestApplication<App>;
-  let role: Role | undefined;
+  let roles: Role[] | undefined;
 
   beforeEach(async () => {
-    role = undefined;
+    roles = undefined;
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [ProbeController, PublicProbeController],
@@ -61,7 +61,7 @@ describe('proteções globais', () => {
     app = moduleRef.createNestApplication({ logger: false });
     // Faz o papel da futura autenticação.
     app.use((req: RequestWithUser, _res: Response, next: NextFunction) => {
-      if (role) req.user = { id: 'teste', role };
+      if (roles) req.user = { id: 'teste', roles };
       next();
     });
     await app.init();
@@ -75,17 +75,19 @@ describe('proteções globais', () => {
 
   it('nega rota sem marcação, até para admin', async () => {
     await get('/probe/unmarked').expect(403);
-    role = 'ADMIN';
+    roles = ['ADMIN'];
     await get('/probe/unmarked').expect(403);
   });
 
   it.each(['/probe/admin', '/public-probe/admin'])('exige o papel certo em %s', async (path) => {
     await get(path).expect(401);
-    role = 'CLIENT';
+    roles = ['CLIENT'];
     await get(path).expect(403);
-    role = 'PROFESSIONAL';
+    roles = ['TECHNICIAN'];
     await get(path).expect(403);
-    role = 'ADMIN';
+    roles = ['ADMIN'];
+    await get(path).expect(200);
+    roles = ['TECHNICIAN', 'ADMIN'];
     await get(path).expect(200);
   });
 
