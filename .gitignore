@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+
+# Variáveis de ambiente (só os exemplos são versionados)
+.env
+.env.*
+!.env.example
+
+# Configurações locais
+.claude/settings.local.json
+.DS_Store

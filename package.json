@@ -1,0 +1,29 @@
+{
+  "name": "conectae",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "dev": "pnpm build:shared && pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "build:shared": "pnpm --filter @conectae/shared run build",
+    "test": "pnpm build:shared && pnpm -r run test",
+    "lint": "pnpm build:shared && pnpm -r run lint",
+    "typecheck": "pnpm build:shared && pnpm -r run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}
