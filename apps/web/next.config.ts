@@ -4,6 +4,8 @@ import type { NextConfig } from 'next';
 const pagesBasePath = process.env.PAGES_BASE_PATH;
 
 const nextConfig: NextConfig = {
+  // Arquivos de public/ usados em <img> precisam do mesmo prefixo do site.
+  env: { NEXT_PUBLIC_BASE_PATH: pagesBasePath ?? '' },
   ...(pagesBasePath !== undefined && {
     output: 'export',
     basePath: pagesBasePath,

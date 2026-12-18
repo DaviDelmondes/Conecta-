@@ -9,7 +9,7 @@ import type { DemoState, User } from './model';
  * Armazenamento da demonstração: dados no localStorage (compartilhados entre abas) e acesso
  * no sessionStorage (cada aba pode usar um papel). Será trocado por chamadas à API.
  */
-const STATE_KEY = 'conectae-demo-v3';
+const STATE_KEY = 'conectae-demo-v4';
 const SESSION_KEY = 'conectae-demo-user';
 
 interface Snapshot {

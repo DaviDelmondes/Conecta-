@@ -5,13 +5,13 @@ import type { Label, Tone } from '@/lib/labels';
 type Variant = 'primary' | 'secondary' | 'danger';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-white hover:bg-brand-dark',
-  secondary: 'border border-line bg-white text-ink hover:border-brand hover:text-brand',
-  danger: 'border border-danger/40 bg-white text-danger hover:bg-danger hover:text-white',
+  primary: 'bg-brand text-on-brand hover:bg-brand-dark',
+  secondary: 'border border-line bg-surface text-ink hover:border-brand hover:text-brand',
+  danger: 'border border-danger/40 bg-surface text-danger hover:bg-danger hover:text-surface',
 };
 
 const buttonClass = (variant: Variant, className = '') =>
-  `inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-center font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`;
+  `inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-center font-semibold transition-[background-color,border-color,color,transform] motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`;
 
 export function Button({
   variant = 'primary',
@@ -32,16 +32,16 @@ export function ButtonLink({
 
 const tones: Record<Tone, string> = {
   neutral: 'bg-mist text-muted',
-  info: 'bg-sky-100 text-sky-900',
-  attention: 'bg-sun/35 text-[#5c4300]',
-  success: 'bg-emerald-100 text-emerald-900',
-  danger: 'bg-red-100 text-red-900',
+  info: 'bg-brand-soft text-brand-dark',
+  attention: 'bg-sun/35 text-[#5c4300] admin:bg-amber-300/15 admin:text-amber-200',
+  success: 'bg-emerald-100 text-emerald-900 admin:bg-emerald-400/15 admin:text-emerald-300',
+  danger: 'bg-red-100 text-red-900 admin:bg-red-400/15 admin:text-red-300',
 };
 
 export function Badge({ label }: { label: Label }) {
   return (
     <span
-      className={`inline-block rounded-md px-2 py-0.5 text-sm font-semibold whitespace-nowrap ${tones[label.tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current before:opacity-70 ${tones[label.tone]}`}
     >
       {label.text}
     </span>
@@ -116,8 +116,8 @@ export function Notice({
   children: ReactNode;
 }) {
   const color = {
-    attention: 'bg-sun/25',
-    danger: 'bg-red-50 text-red-900',
+    attention: 'bg-sun/25 admin:bg-amber-300/10',
+    danger: 'bg-red-50 text-red-900 admin:bg-red-400/10 admin:text-red-200',
     neutral: 'bg-mist',
   }[tone];
   return <div className={`rounded-xl px-5 py-4 ${color}`}>{children}</div>;
@@ -194,17 +194,23 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
 
 // ---------------------------------------------------------------- formulários
 
-const controlClass =
-  'block w-full rounded-lg border border-[#8fa39a] bg-white px-3 py-2.5 text-ink placeholder:text-muted/80 aria-invalid:border-danger';
+export const controlClass =
+  'block w-full rounded-xl border border-field bg-surface px-3.5 py-2.5 text-ink transition-colors placeholder:text-muted/80 hover:border-brand/60 aria-invalid:border-danger';
 
-interface FieldProps {
+export interface FieldProps {
   label: string;
   name: string;
   error?: string;
   hint?: string;
 }
 
-function FieldFrame({ label, name, error, hint, children }: FieldProps & { children: ReactNode }) {
+export function FieldFrame({
+  label,
+  name,
+  error,
+  hint,
+  children,
+}: FieldProps & { children: ReactNode }) {
   return (
     <div>
       <label htmlFor={name} className="mb-1.5 block font-medium">
@@ -225,7 +231,7 @@ function FieldFrame({ label, name, error, hint, children }: FieldProps & { child
   );
 }
 
-const describe = ({ name, error, hint }: FieldProps) => ({
+export const describe = ({ name, error, hint }: FieldProps) => ({
   id: name,
   name,
   'aria-invalid': error ? true : undefined,

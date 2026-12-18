@@ -1,20 +1,47 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-ink: #12261f;
-  --color-muted: #55685f;
-  --color-line: #d5dfda;
-  --color-mist: #eff4f1;
-  --color-brand: #0a6b52;
-  --color-brand-dark: #07503d;
+  /* Tokens do sistema: todas as telas usam estes nomes, nunca cores soltas. */
+  --color-ink: #1b1530;
+  --color-muted: #5f5876;
+  --color-line: #e4e0f0;
+  --color-field: #8f87ab;
+  --color-mist: #f5f3fc;
+  --color-brand: #5b21d6;
+  --color-brand-dark: #4515a8;
+  --color-brand-soft: #ede7fe;
+  --color-brand-deep: #1e0b4d;
+  --color-on-brand: #ffffff;
+  --color-surface: #ffffff;
   --color-sun: #ffcf3f;
   --color-danger: #b3261e;
   --color-night: #14161d;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(30 11 77 / 0.06), 0 12px 32px -12px rgb(30 11 77 / 0.18);
+  --shadow-float: 0 24px 60px -20px rgb(20 6 60 / 0.55);
 
   --animate-drift: drift 20s ease-in-out infinite alternate;
   --animate-equalize: equalize 3s ease-in-out infinite alternate;
   --animate-marquee: marquee 24s linear infinite;
   --animate-glow: glow 4s ease-in-out infinite alternate;
+  --animate-float: float 6s ease-in-out infinite alternate;
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
+  @keyframes float {
+    from {
+      transform: translate3d(0, -8px, 0);
+    }
+    to {
+      transform: translate3d(0, 8px, 0);
+    }
+  }
 
   @keyframes drift {
     from {
@@ -51,6 +78,40 @@
 
   --font-sans: var(--font-body), system-ui, sans-serif;
   --font-display: var(--font-heading), var(--font-body), system-ui, sans-serif;
+}
+
+/* Gradientes da marca. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(90deg, #4f46e5, var(--color-brand) 55%, #7c3aed);
+}
+
+@utility bg-brand-panel {
+  background-color: var(--color-brand-deep);
+  background-image:
+    radial-gradient(60% 55% at 85% 10%, rgb(139 92 246 / 0.55), transparent),
+    radial-gradient(50% 50% at 10% 90%, rgb(91 33 214 / 0.6), transparent),
+    linear-gradient(135deg, #1e0b4d, #3b0f9e 60%, #5b21d6);
+}
+
+/* Área administrativa: mesmos tokens, com valores para fundo escuro e contraste AA. */
+@custom-variant admin (&:where(.theme-admin *));
+
+@layer components {
+  .theme-admin {
+    --color-ink: #f4f2ff;
+    --color-muted: #aaa6c4;
+    --color-line: rgb(255 255 255 / 0.1);
+    --color-field: rgb(255 255 255 / 0.25);
+    --color-mist: #1d1a35;
+    --color-surface: #15132a;
+    --color-brand: #a78bfa;
+    --color-brand-dark: #c4b5fd;
+    --color-brand-soft: rgb(139 92 246 / 0.2);
+    --color-on-brand: #1a0b40;
+    --color-danger: #fca5a5;
+    color: var(--color-ink);
+    color-scheme: dark;
+  }
 }
 
 /* Áreas escuras da página inicial: os mesmos tokens, com valores para fundo escuro. */

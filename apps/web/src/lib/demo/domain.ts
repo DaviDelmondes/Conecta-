@@ -219,7 +219,14 @@ export const listTechnicianOrders = (state: State, technicianId: string) =>
 
 export function registerClient(
   state: State,
-  input: { id: string; name: string; email: string; personType: PersonType; companyName?: string },
+  input: {
+    id: string;
+    name: string;
+    email: string;
+    personType: PersonType;
+    companyName?: string;
+    createdAt: string;
+  },
 ): State {
   const email = input.email.toLowerCase();
   ensure(!state.users.some((item) => item.email === email), 'Já existe uma conta com este e-mail.');
@@ -243,6 +250,7 @@ export function inviteTechnician(
     name: input.name,
     email,
     personType: 'INDIVIDUAL',
+    createdAt: ctx.now,
   };
   const next: State = {
     ...state,
@@ -411,6 +419,7 @@ function newPayment(
     amountCents,
     refundedCents: 0,
     method: null,
+    gatewayReference: null,
     status: 'PENDING',
     createdAt: ctx.now,
   };
@@ -656,7 +665,13 @@ export function payOrder(
   const expected = payment.kind === 'INITIAL' ? 'AWAITING_PAYMENT' : 'IN_PROGRESS';
   ensure(order.status === expected, 'Esta cobrança não pode ser paga na situação atual.');
   const status = move(paymentTransitions, payment.status, input.outcome);
-  const payments = replace(state.payments, { ...payment, status, method: input.method });
+  // TODO(pagamentos): a referência vem do provedor; aqui é um id falso da demonstração.
+  const payments = replace(state.payments, {
+    ...payment,
+    status,
+    method: input.method,
+    gatewayReference: `demo_${ctx.newId()}`,
+  });
   if (input.outcome === 'DECLINED') {
     // A tentativa fica no histórico; o cliente tenta de novo em outra cobrança.
     const retry = newPayment(ctx, order.id, payment.kind, payment.amountCents);

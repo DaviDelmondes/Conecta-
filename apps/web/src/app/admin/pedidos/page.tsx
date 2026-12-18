@@ -19,7 +19,7 @@ export default function AdminOrdersPage() {
           <select
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
-            className="rounded-lg border border-line bg-white px-3 py-2 font-medium"
+            className="rounded-lg border border-line bg-surface px-3 py-2 font-medium"
           >
             <option value="ALL">Todas</option>
             {(Object.keys(orderLabels) as ServiceOrderStatus[]).map((status) => (

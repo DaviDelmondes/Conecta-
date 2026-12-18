@@ -7,6 +7,7 @@ import type {
   ServiceOrderStatus,
   TeamMemberStatus,
 } from '@conectae/shared';
+import type { PaymentMethod } from '@/lib/demo/model';
 
 export type Tone = 'neutral' | 'info' | 'attention' | 'success' | 'danger';
 export interface Label {
@@ -29,6 +30,8 @@ export const orderLabels: Record<ServiceOrderStatus, Label> = {
   DISPUTED: { text: 'Em análise', tone: 'danger' },
 };
 
+export const paymentMethodLabels: Record<PaymentMethod, string> = { PIX: 'Pix', CARD: 'Cartão' };
+
 export const quoteLabels: Record<QuoteStatus, Label> = {
   DRAFT: { text: 'Rascunho', tone: 'neutral' },
   SENT: { text: 'Aguardando resposta', tone: 'attention' },
@@ -39,7 +42,7 @@ export const quoteLabels: Record<QuoteStatus, Label> = {
 
 export const paymentLabels: Record<PaymentStatus, Label> = {
   PENDING: { text: 'Pendente', tone: 'attention' },
-  APPROVED: { text: 'Aprovado', tone: 'success' },
+  APPROVED: { text: 'Pago', tone: 'success' },
   DECLINED: { text: 'Não aprovado', tone: 'neutral' },
   REFUNDED: { text: 'Reembolsado', tone: 'neutral' },
   PARTIALLY_REFUNDED: { text: 'Reembolso parcial', tone: 'neutral' },
@@ -90,5 +93,10 @@ const visit = new Intl.DateTimeFormat('pt-BR', {
 });
 
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
+const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone });
+
+/** "12/12/2026 às 10:24", no horário de São Paulo. */
+export const formatDateAt = (iso: string) =>
+  `${dateOnly.format(new Date(iso))} às ${time.format(new Date(iso))}`;
 export const formatDate = (iso: string) => dateOnly.format(new Date(iso));
 export const formatVisit = (iso: string) => visit.format(new Date(iso));

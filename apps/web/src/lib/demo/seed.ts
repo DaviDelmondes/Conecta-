@@ -148,6 +148,7 @@ const payment = (
   amountCents,
   refundedCents: 0,
   method: status === 'APPROVED' ? 'PIX' : null,
+  gatewayReference: status === 'APPROVED' ? `demo_ch_${number}` : null,
   status,
   createdAt,
 });
@@ -167,7 +168,7 @@ const powerSupply = [
   { name: 'Troca da fonte, com peça', priceCents: 32_000 },
 ];
 
-export const seed: DemoState = {
+const base: DemoState = {
   users: [
     {
       id: 'cli-ana',
@@ -175,6 +176,8 @@ export const seed: DemoState = {
       name: 'Ana Ribeiro',
       email: 'ana@exemplo.com',
       personType: 'INDIVIDUAL',
+      phone: '(11) 98888-0101',
+      createdAt: '2026-08-14T12:00:00.000Z',
     },
     {
       id: 'cli-aurora',
@@ -183,6 +186,8 @@ export const seed: DemoState = {
       email: 'marcos@exemplo.com',
       personType: 'COMPANY',
       companyName: 'Padaria Aurora',
+      phone: '(11) 97777-0202',
+      createdAt: '2026-09-02T12:00:00.000Z',
     },
     {
       id: 'eq-bruna',
@@ -190,6 +195,7 @@ export const seed: DemoState = {
       name: 'Bruna Sales',
       email: 'bruna@exemplo.com',
       personType: 'INDIVIDUAL',
+      createdAt: '2026-06-01T12:00:00.000Z',
     },
     {
       id: 'eq-rafael',
@@ -197,6 +203,7 @@ export const seed: DemoState = {
       name: 'Rafael Lima',
       email: 'rafael@exemplo.com',
       personType: 'INDIVIDUAL',
+      createdAt: '2026-06-10T12:00:00.000Z',
     },
     {
       id: 'eq-joana',
@@ -204,6 +211,7 @@ export const seed: DemoState = {
       name: 'Joana Prado',
       email: 'joana@exemplo.com',
       personType: 'INDIVIDUAL',
+      createdAt: '2026-07-01T12:00:00.000Z',
     },
     {
       id: 'eq-igor',
@@ -211,6 +219,7 @@ export const seed: DemoState = {
       name: 'Igor Matos',
       email: 'igor@exemplo.com',
       personType: 'INDIVIDUAL',
+      createdAt: '2026-12-10T12:00:00.000Z',
     },
   ],
   team: [
@@ -536,4 +545,106 @@ export const seed: DemoState = {
       createdAt: '2026-12-16T14:30:00.000Z',
     },
   ],
+};
+
+// ---------------------------------------------------------------- histórico
+
+/**
+ * Meses anteriores, para o painel administrativo ter o que mostrar: clientes fictícios com
+ * atendimentos já concluídos (alguns cancelados com reembolso). Valores do catálogo de exemplo.
+ */
+const historyClients: DemoState['users'] = [
+  ['carla', 'Carla Mendes', '(11) 96666-0303', '2026-08-20'],
+  ['diego', 'Diego Rocha', null, '2026-08-27'],
+  ['nunes', 'Paulo Nunes', '(11) 95555-0404', '2026-09-03', 'Escritório Nunes Contabilidade'],
+  ['fernanda', 'Fernanda Alves', '(11) 94444-0505', '2026-09-18'],
+  ['gustavo', 'Gustavo Pires', null, '2026-10-06'],
+  ['helena', 'Helena Costa', '(11) 93333-0606', '2026-10-22'],
+].map(([key, name, phone, day, companyName]) => ({
+  id: `cli-${key}`,
+  roles: ['CLIENT'],
+  name: name!,
+  email: `${key}@exemplo.com`,
+  personType: companyName ? 'COMPANY' : 'INDIVIDUAL',
+  ...(companyName && { companyName }),
+  ...(phone && { phone }),
+  createdAt: `${day}T12:00:00.000Z`,
+}));
+
+const HOUR = 3_600_000;
+const at = (start: number, hours: number) => new Date(start + hours * HOUR).toISOString();
+const ratings = [5, 5, 4, 5, 3, 5, 4];
+
+const history = Array.from({ length: 42 }, (_, index) => {
+  const number = 950 + index;
+  const item = catalog[index % catalog.length]!;
+  const client = historyClients[(index * 5) % historyClients.length]!;
+  const technicianId = index % 2 ? 'eq-joana' : 'eq-rafael';
+  // Um pedido a cada ~2,2 dias, de setembro até o começo de dezembro, em horário comercial.
+  const start = Date.UTC(2026, 8, 5, 12) + Math.round(index * 2.2 * 24) * HOUR;
+  const cancelled = index % 9 === 4;
+  const steps: Step[] = cancelled
+    ? [
+        ['AWAITING_PAYMENT', at(start, 0), PRICE],
+        ['PAID', at(start, 1), PAID],
+        ['CANCELLED', at(start, 20), 'Cancelado pela Conectaê, com reembolso total'],
+      ]
+    : [
+        ['AWAITING_PAYMENT', at(start, 0), PRICE],
+        ['PAID', at(start, 1), PAID],
+        [
+          'SCHEDULED',
+          at(start, 3),
+          `Agendado com ${technicianId === 'eq-joana' ? 'Joana Prado' : 'Rafael Lima'}`,
+        ],
+        ['IN_PROGRESS', at(start, 48), STARTED],
+        ['AWAITING_CONFIRMATION', at(start, 50), FINISHED],
+        ['COMPLETED', at(start, 54), CONFIRMED],
+      ];
+  const created = order({
+    number,
+    clientId: client.id,
+    itemId: item.id,
+    description: 'Atendimento do histórico de exemplo.',
+    preferredTimes: 'Horário comercial',
+    createdAt: at(start, 0),
+    steps,
+    ...(!cancelled && {
+      visit: { technicianId, startsAt: at(start, 48), createdAt: at(start, 3) },
+      checklistDone: item.checklist.length,
+      report: {
+        technicianId,
+        summary: 'Serviço feito conforme o combinado.',
+        recommendations: '',
+        photos: [],
+        createdAt: at(start, 50),
+      },
+    }),
+  });
+  const pay: Payment = {
+    ...payment(number, item.priceCents, at(start, 1)),
+    method: index % 3 ? 'PIX' : 'CARD',
+    ...(cancelled && { status: 'REFUNDED', refundedCents: item.priceCents }),
+  };
+  const review =
+    !cancelled && index % 3 !== 2
+      ? [
+          {
+            id: `ava-${number}`,
+            orderId: created.id,
+            rating: ratings[index % ratings.length]!,
+            comment: '',
+            createdAt: at(start, 56),
+          },
+        ]
+      : [];
+  return { order: created, payment: pay, review };
+});
+
+export const seed: DemoState = {
+  ...base,
+  users: [...base.users, ...historyClients],
+  orders: [...base.orders, ...history.map((entry) => entry.order)],
+  payments: [...base.payments, ...history.map((entry) => entry.payment)],
+  reviews: [...base.reviews, ...history.flatMap((entry) => entry.review)],
 };

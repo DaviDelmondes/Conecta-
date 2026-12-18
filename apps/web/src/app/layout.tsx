@@ -17,7 +17,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${heading.variable} ${body.variable}`}>
+    <html
+      lang="pt-BR"
+      data-scroll-behavior="smooth"
+      className={`${heading.variable} ${body.variable}`}
+    >
       <body className="min-h-screen font-sans antialiased">
         {children}
         <Toast />

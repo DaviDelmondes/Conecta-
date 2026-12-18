@@ -18,6 +18,9 @@ export interface User {
   email: string;
   personType: PersonType;
   companyName?: string;
+  /** Opcional: só para combinar a visita. */
+  phone?: string;
+  createdAt: string;
 }
 
 export interface TeamMember {
@@ -126,6 +129,11 @@ export interface Payment {
   amountCents: number;
   refundedCents: number;
   method: PaymentMethod | null;
+  /**
+   * Id da cobrança no provedor de pagamento (ainda não escolhido). Nunca guardar número de
+   * cartão nem dados bancários: o provedor cuida disso.
+   */
+  gatewayReference: string | null;
   status: PaymentStatus;
   createdAt: string;
 }

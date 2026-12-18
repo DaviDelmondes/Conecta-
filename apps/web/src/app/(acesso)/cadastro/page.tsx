@@ -35,6 +35,7 @@ export default function SignUpPage() {
           name,
           email,
           personType: data.personType,
+          createdAt: new Date().toISOString(),
           ...(data.personType === 'COMPANY' && { companyName }),
         }),
       'Conta criada',
