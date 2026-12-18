@@ -1,3 +1,5 @@
+import type { IconName } from '@/components/icons';
+
 /**
  * Textos e números da página inicial. Troque aqui; os componentes só cuidam do visual.
  */
@@ -69,5 +71,40 @@ export const features: Feature[] = [
       { title: 'Em atendimento', value: 'qui, 14h', caption: 'No local' },
       { title: 'Concluído', value: 'qui, 16h', caption: 'Relatório' },
     ],
+  },
+];
+
+/** Seção "Como funciona". */
+export const steps = [
+  {
+    title: 'Escolha ou descreva',
+    text: 'Peça um serviço do catálogo, com preço fixo, ou conte o problema para receber um orçamento.',
+  },
+  {
+    title: 'Aprove e pague',
+    text: 'Você vê o valor e o que está incluído antes de decidir. O preço fica registrado no pedido.',
+  },
+  {
+    title: 'Receba nosso técnico',
+    text: 'Marcamos o horário e avisamos o nome de quem vai. No fim, você recebe o relatório e confirma.',
+  },
+];
+
+/** Seção "O que vale em todo atendimento". */
+export const guarantees: { title: string; text: string; icon: IconName }[] = [
+  {
+    title: 'O preço só muda com o seu sim',
+    icon: 'wallet',
+    text: 'Apareceu um imprevisto? Enviamos um orçamento complementar com o motivo. Sem a sua aprovação, nada é feito nem cobrado.',
+  },
+  {
+    title: 'Você sabe quem vai',
+    icon: 'user',
+    text: 'Os técnicos são da nossa equipe. Você recebe o nome antes da visita, e nenhum outro técnico vê o seu endereço.',
+  },
+  {
+    title: 'Seus dados, sua autorização',
+    icon: 'shield',
+    text: 'Ninguém mexe no seu computador sem você autorizar o acesso e ser avisado sobre o backup. Não ficamos com cópias.',
   },
 ];
