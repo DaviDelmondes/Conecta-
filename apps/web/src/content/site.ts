@@ -16,7 +16,7 @@ export const site = {
   testimonialsEnabled: false,
 };
 
-export const whatsappHref = () =>
+export const whatsappHref = (message: string = site.whatsappMessage) =>
   site.whatsappNumber
-    ? `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(site.whatsappMessage)}`
+    ? `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(message)}`
     : null;

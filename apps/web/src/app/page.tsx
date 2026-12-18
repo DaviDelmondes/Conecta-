@@ -3,6 +3,7 @@ import { DemoNote, Logo } from '@/components/brand';
 import { AboutSection } from '@/components/landing/about-section';
 import { AnimatedHero } from '@/components/landing/animated-hero';
 import { AreasMarquee } from '@/components/landing/areas-marquee';
+import { ChatWidget } from '@/components/landing/chat-widget';
 import { CtaSection } from '@/components/landing/cta-section';
 import { FaqSection } from '@/components/landing/faq-section';
 import { PricingSection } from '@/components/landing/pricing-section';
@@ -64,6 +65,7 @@ export default function HomePage() {
         <SiteFooter />
       </div>
       <WhatsappButton />
+      <ChatWidget />
     </MotionProvider>
   );
 }
