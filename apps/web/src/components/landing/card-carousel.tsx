@@ -1,4 +1,4 @@
-import type { MiniCard } from './content';
+import type { MiniCard } from '@/content/landing';
 
 const bars = [60, 90, 45, 70, 55, 100];
 const MIN_CARDS = 6;

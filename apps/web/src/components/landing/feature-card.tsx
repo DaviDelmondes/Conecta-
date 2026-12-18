@@ -1,5 +1,5 @@
 import { CardCarousel } from './card-carousel';
-import type { MiniCard } from './content';
+import type { MiniCard } from '@/content/landing';
 import { EqualizerLines } from './equalizer-lines';
 
 export function FeatureCard({

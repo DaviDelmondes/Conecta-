@@ -3,9 +3,9 @@
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { fadeUp as item, MotionProvider, sequence as makeSequence } from '@/components/motion';
-import { hero, stats } from './content';
+import { Icon } from '@/components/icons';
+import { hero } from '@/content/landing';
 import { GradientBackground } from './gradient-background';
-import { StatCounter } from './stat-counter';
 import { WaveRibbon } from './wave-ribbon';
 
 const sequence = makeSequence();
@@ -79,20 +79,23 @@ export function AnimatedHero() {
                 {hero.secondary.label}
               </a>
             </m.div>
+            <m.ul
+              variants={item}
+              className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-white/90"
+            >
+              {hero.highlights.map((text) => (
+                <li key={text} className="flex items-center gap-2">
+                  <Icon name="check" className="size-5 text-[#c4b5fd]" />
+                  {text}
+                </li>
+              ))}
+            </m.ul>
           </div>
 
           <m.div variants={item}>
             <WaveRibbon className="h-32 sm:h-44" />
           </m.div>
-          <m.ul
-            variants={item}
-            aria-label="Nossos números"
-            className="mx-auto grid w-full max-w-2xl grid-cols-3 gap-4 px-5 pt-2 pb-10 sm:gap-8"
-          >
-            {stats.map((stat) => (
-              <StatCounter key={stat.label} {...stat} />
-            ))}
-          </m.ul>
+          <div className="pb-10" />
         </m.div>
       </section>
     </MotionProvider>

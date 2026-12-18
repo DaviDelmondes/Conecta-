@@ -4,7 +4,7 @@ import { formatCents } from '@conectae/shared';
 import { MotionProvider } from '@/components/motion';
 import * as m from 'motion/react-m';
 import { useDemo } from '@/lib/demo/store';
-import { features } from './content';
+import { features } from '@/content/landing';
 import { FeatureCard } from './feature-card';
 
 export function FeatureGrid() {
