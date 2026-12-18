@@ -7,7 +7,7 @@ export function Logo({ href = '/' }: { href?: string }) {
       aria-label="Conectaê"
       className="font-display text-2xl font-extrabold text-ink"
     >
-      Conecta<span className="ml-0.5 rounded-md bg-sun px-1.5 pb-0.5 text-ink">ê</span>
+      Conecta<span className="ml-0.5 rounded-md bg-sun px-1.5 pb-0.5 text-[#12261f]">ê</span>
     </Link>
   );
 }

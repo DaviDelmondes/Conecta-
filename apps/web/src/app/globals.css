@@ -9,9 +9,59 @@
   --color-brand-dark: #07503d;
   --color-sun: #ffcf3f;
   --color-danger: #b3261e;
+  --color-night: #14161d;
+
+  --animate-drift: drift 20s ease-in-out infinite alternate;
+  --animate-equalize: equalize 3s ease-in-out infinite alternate;
+  --animate-marquee: marquee 24s linear infinite;
+  --animate-glow: glow 4s ease-in-out infinite alternate;
+
+  @keyframes drift {
+    from {
+      transform: translate3d(-6%, -5%, 0) scale(0.95);
+    }
+    50% {
+      transform: translate3d(5%, 4%, 0) scale(1.12);
+    }
+    to {
+      transform: translate3d(-2%, 8%, 0) scale(1.02);
+    }
+  }
+
+  @keyframes equalize {
+    from {
+      transform: scaleY(0.72);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  @keyframes glow {
+    from {
+      opacity: 0.65;
+    }
+  }
 
   --font-sans: var(--font-body), system-ui, sans-serif;
   --font-display: var(--font-heading), var(--font-body), system-ui, sans-serif;
+}
+
+/* Áreas escuras da página inicial: os mesmos tokens, com valores para fundo escuro. */
+@layer components {
+  .theme-dark {
+    --color-ink: #ffffff;
+    --color-muted: #a9adc1;
+    --color-line: rgb(255 255 255 / 0.16);
+    --color-brand: #c4a5ff;
+    color: var(--color-ink);
+  }
 }
 
 @layer base {
